@@ -1,6 +1,7 @@
 package com.isedalabs.stickler.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -70,6 +71,13 @@ fun PermissionSection(
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showStatusRows) {
+            // TEMP until Phase 5 onboarding: the only way to reach the "Display over other apps" screen.
+            PermissionRow(
+                label = stringResource(R.string.perm_overlay),
+                granted = permissions.overlay,
+                actionLabel = stringResource(R.string.perm_open_settings),
+                onAction = context::openOverlaySettings,
+            )
             PermissionRow(
                 label = stringResource(R.string.perm_notifications),
                 granted = permissions.notifications,
@@ -129,4 +137,9 @@ private fun WarningBanner(text: String, actionLabel: String?, onAction: () -> Un
             if (actionLabel != null) TextButton(onClick = onAction) { Text(actionLabel) }
         }
     }
+}
+
+/** Opens the system "Display over other apps" screen for Stickler (Play policy: direct users there). */
+fun Context.openOverlaySettings() {
+    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
 }

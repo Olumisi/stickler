@@ -52,6 +52,10 @@
     <string name="debug_title">Reminder spike</string>
     <string name="perm_notifications">Notifications</string>
     <string name="perm_exact_alarms">Exact alarms</string>
+    <string name="perm_overlay">Display over other apps</string>
+    <string name="perm_open_settings">Open settings</string>
+    <string name="overlay_required_title">Allow Stickler to display over other apps</string>
+    <string name="overlay_required_body">Stickler keeps your due task in a floating pane over whatever you’re using. Turn on “Display over other apps” to continue.</string>
     <string name="perm_granted">allowed</string>
     <string name="perm_denied">denied</string>
     <string name="perm_grant">Grant</string>

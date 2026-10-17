@@ -75,6 +75,10 @@ A due task stays present on every surface, and a swipe-away comes back, until Do
 | `allowShrinkToBubble` | `true`: the user can shrink the pane to a bubble | `false`: the pane stays full size until resolved |
 | `requireOverlayPermission` | `false`: onboarding strongly encourages the permission; without it, Stickler falls back to notifications | `true`: the app can't be used until the permission is granted |
 
+How the pane works (Phase 2b): it shows one task, the latest-due unresolved one, with a "+N more due" count when several are due. The service's notification is that task's own reminder notification (same id), so there's never a second notification. The service follows the Due tasks in the database; when it stops, it leaves the notification of any still-due task in place. The pane's Done, Missed and Snooze send the notification's own action intents. Tapping the pane body does nothing (no activity launches from the overlay). The pane comes back after a reboot or app update, when the notification is re-posted, when the system restarts the killed service, and whenever the app is opened.
+
+**Known limitation:** starting the pane's service needs a system exemption: an exact alarm firing, boot, a notification action, the app in the foreground or, on Android 12–14, the overlay permission itself. On Android 15+ with exact alarms denied, an inexact alarm gives none, so that reminder is notification-only until the app is opened.
+
 ## Android platform constraints and permissions
 
 Four Android rules shape the design; the app supports Android 12+ (minSdk 31), targets the latest SDK, and uses newer features where the device has them.
@@ -105,7 +109,7 @@ Other permissions: `POST_NOTIFICATIONS` (Android 13+ runtime prompt) and `RECEIV
 - **Notification images:** use standard notification templates only; oversized custom images can crash the app.
 - **Memory limits:** alarm receivers stay lightweight; the scheduled alarm plus the database are the source of truth.
 - **Large screens:** no locked orientation or size; the Now screen must work on tablets and foldables.
-- **Unverified:** one third-party report says some foreground-service types may need a user consent dialog. Stickler doesn't use a foreground service for reminders; re-check before Phases 3–4.
+- **Foreground services:** the Stickler pane is hosted by a `specialUse` foreground service (Phase 2b). Re-checked 2026-10-17: Google's Android 17 behavior-change pages (all apps, and apps targeting 17) list no foreground-service, overlay or consent-dialog changes, so the earlier third-party report of a consent dialog isn't confirmed. The only related change is background-activity-launch hardening for `IntentSender`; the pane never launches an activity. Re-check when Android 17 QPRs ship.
 
 ## Architecture and tech stack
 
@@ -195,8 +199,9 @@ Test on your own phone from Phase 1. Some manufacturers (notably Samsung and Xia
 | 2026-10-16 | Add the floating Stickler pane over other apps as the main reminder surface (reverses "avoid display over other apps in v1"); build it as Phase 2b, after Phase 2 |
 | 2026-10-16 | The pane can shrink to a bubble (config flag `allowShrinkToBubble`, switchable) |
 | 2026-10-16 | Overlay permission is encouraged, not required; notifications are the fallback (config flag `requireOverlayPermission`, switchable) |
+| 2026-10-17 | Phase 2b: the pane shows the latest-due task only; its foreground service reuses that task's notification and is driven by the database; if the service can't start, the reminder stays notification-only. A temporary debug button opens "Display over other apps" until Phase 5 onboarding |
+| 2026-10-17 | `specialUse` justification (manifest `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`, reuse for the Play submission): "Shows the user's due task as a floating card over other apps until they mark it Done, Missed or Snooze; the user turned this on by granting Display over other apps." |
 
 **Open questions**
 
 - [ ] Which watch to test on (deferred; no watch yet). Leading option: a Samsung Galaxy Watch, as the most common and most customized Wear OS watch. Use the Wear OS emulator until then.
-- [ ] Wording of the `specialUse` foreground-service justification for the Play submission.
