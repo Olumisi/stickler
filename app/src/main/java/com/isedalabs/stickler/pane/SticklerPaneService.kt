@@ -1,0 +1,180 @@
+package com.isedalabs.stickler.pane
+
+import android.app.Notification
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.util.Log
+import androidx.core.app.ServiceCompat
+import androidx.core.content.IntentCompat
+import com.isedalabs.stickler.core.data.SettingsRepository
+import com.isedalabs.stickler.core.data.TaskRepository
+import com.isedalabs.stickler.core.data.TaskStatus
+import com.isedalabs.stickler.core.data.canSnooze
+import com.isedalabs.stickler.core.reminder.PanePolicy
+import com.isedalabs.stickler.reminder.AndroidReminderNotifier
+import com.isedalabs.stickler.reminder.ReminderIntents
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * Hosts the Stickler pane (a `specialUse` foreground service, spec: Android platform constraints).
+ *
+ * Its foreground notification is the due task's own reminder notification, under the same id, so
+ * the user never sees an extra one. After the first start it follows the database, not intents:
+ * it shows the pane for the current Due task, moves its notification to the next due task when that
+ * one is resolved or snoozed, and stops when nothing is due. Done/Missed/Snooze on the pane send the
+ * notification's own action intents, so either surface resolves the task and both clear.
+ */
+@AndroidEntryPoint
+class SticklerPaneService : Service() {
+
+    @Inject lateinit var tasks: TaskRepository
+    @Inject lateinit var settings: SettingsRepository
+    @Inject lateinit var notifier: AndroidReminderNotifier
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var observing: Job? = null
+    private var window: PaneWindow? = null
+
+    /** The task whose notification is the foreground notification, and that notification. */
+    private var foregroundId: Long? = null
+    private var foregroundNotification: Notification? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val taskId = intent?.getLongExtra(EXTRA_TASK_ID, -1L)?.takeIf { it >= 0 }
+        val notification = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_NOTIFICATION, Notification::class.java) }
+        // A startForegroundService() must be answered with startForeground() straight away; keep the
+        // current foreground task if there is one; the database decides which task the pane shows.
+        val fgId = foregroundId
+        val fgNotification = foregroundNotification
+        val promoted = when {
+            fgId != null && fgNotification != null -> promote(fgId, fgNotification)
+            taskId != null && notification != null -> promote(taskId, notification)
+            // Sticky restart after the process was killed: no intent. render() adds the window first
+            // (Android 15+ needs a visible overlay to allow this), then promotes.
+            else -> true
+        }
+        if (!promoted) {
+            stop()
+            return START_NOT_STICKY
+        }
+        if (observing == null) {
+            // The emission is only a trigger: render() reads the Due tasks afresh, so a stale emission
+            // can't stop the service just after a new task became due.
+            observing = scope.launch { tasks.observeDue().collect { render() } }
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        window?.remove()
+        window = null
+        super.onDestroy()
+    }
+
+    private suspend fun render() {
+        val due = tasks.getActive().filter { it.status == TaskStatus.Due }
+        val current = PanePolicy.currentTask(due)
+        if (current == null || !Settings.canDrawOverlays(this)) {
+            // Nothing due, or the user turned the overlay permission off: the notification carries on alone.
+            stopAndClean()
+            return
+        }
+        val canSnooze = current.canSnooze(settings.get().maxSnoozes)
+        val pane = window ?: PaneWindow(this, ::sendAction).also { window = it }
+        if (!pane.show(PaneState(current, canSnooze, moreDue = due.size - 1))) {
+            stopAndClean()
+            return
+        }
+        val previous = foregroundId
+        if (previous == null || due.none { it.id == previous }) {
+            if (!promote(current.id, notifier.build(current, canSnooze, silent = true))) {
+                stopAndClean()
+                return
+            }
+            // The engine's cancel can't remove a notification while it's the foreground one; do it now.
+            if (previous != null && tasks.get(previous)?.status != TaskStatus.Due) notifier.cancel(previous)
+        }
+    }
+
+    private fun promote(taskId: Long, notification: Notification): Boolean {
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else {
+            0
+        }
+        return try {
+            ServiceCompat.startForeground(this, taskId.toInt(), notification, type)
+            foregroundId = taskId
+            foregroundNotification = notification
+            true
+        } catch (e: IllegalStateException) {
+            // ForegroundServiceStartNotAllowedException: no exemption right now. The notification stays.
+            Log.w(TAG, "Couldn't start the pane in the foreground", e)
+            false
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Couldn't start the pane in the foreground", e)
+            false
+        }
+    }
+
+    /**
+     * [stop], then clear the old foreground notification if its task is no longer Due. The engine's
+     * cancel couldn't remove it while it belonged to the service. Checked before stopping, because
+     * stopping cancels this coroutine.
+     */
+    private suspend fun stopAndClean() {
+        val previous = foregroundId
+        val previousDue = previous != null && tasks.get(previous)?.status == TaskStatus.Due
+        stop()
+        if (previous != null && !previousDue) notifier.cancel(previous)
+    }
+
+    /**
+     * Removes the pane and stops. The foreground notification is detached, never removed with the
+     * service, so a due task always keeps its notification (the fallback must keep working).
+     */
+    private fun stop() {
+        window?.remove()
+        window = null
+        if (foregroundId != null) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+        foregroundId = null
+        foregroundNotification = null
+        stopSelf()
+    }
+
+    /** Same broadcast as the notification's action button, so both surfaces take one path through the engine. */
+    private fun sendAction(taskId: Long, action: String) {
+        try {
+            ReminderIntents.pendingIntent(this, action, taskId)?.send()
+        } catch (e: PendingIntent.CanceledException) {
+            Log.w(TAG, "Pane action $action for task $taskId was cancelled", e)
+        }
+    }
+
+    companion object {
+        private const val TAG = "PaneService"
+        private const val EXTRA_TASK_ID = "taskId"
+        private const val EXTRA_NOTIFICATION = "notification"
+
+        fun intent(context: Context, taskId: Long, notification: Notification): Intent =
+            Intent(context, SticklerPaneService::class.java)
+                .putExtra(EXTRA_TASK_ID, taskId)
+                .putExtra(EXTRA_NOTIFICATION, notification)
+    }
+}

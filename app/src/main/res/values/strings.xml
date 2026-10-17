@@ -9,6 +9,18 @@
     <string name="reminder_action_missed">Missed</string>
     <string name="reminder_action_snooze">Snooze 10 min</string>
 
+    <!-- Stickler pane -->
+    <string name="pane_due_now">Due now</string>
+    <string name="pane_due_minutes">Due %1$d min ago</string>
+    <string name="pane_due_hours">Due %1$d h %2$d min ago</string>
+    <plurals name="pane_more_due">
+        <item quantity="one">+%1$d more task due</item>
+        <item quantity="other">+%1$d more tasks due</item>
+    </plurals>
+    <string name="pane_snooze">Snooze</string>
+    <string name="pane_shrink">Shrink</string>
+    <string name="pane_expand">Expand %1$s</string>
+
     <!-- Today screen -->
     <string name="today_title">Today</string>
     <string name="today_debug">Debug</string>

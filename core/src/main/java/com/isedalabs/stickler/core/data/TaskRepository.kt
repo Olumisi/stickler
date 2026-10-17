@@ -12,6 +12,7 @@ interface TaskRepository {
     suspend fun getActive(): List<Task>
     fun observeAll(): Flow<List<Task>>
     fun observeIn(window: TimeWindow): Flow<List<Task>>
+    fun observeDue(): Flow<List<Task>>
 }
 
 class RoomTaskRepository @Inject constructor(private val dao: TaskDao) : TaskRepository {
@@ -22,4 +23,5 @@ class RoomTaskRepository @Inject constructor(private val dao: TaskDao) : TaskRep
     override suspend fun getActive(): List<Task> = dao.getActive()
     override fun observeAll(): Flow<List<Task>> = dao.observeAll()
     override fun observeIn(window: TimeWindow): Flow<List<Task>> = dao.observeBetween(window.start, window.end)
+    override fun observeDue(): Flow<List<Task>> = dao.observeDue()
 }

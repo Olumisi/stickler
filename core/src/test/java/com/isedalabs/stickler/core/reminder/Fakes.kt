@@ -53,6 +53,8 @@ class FakeTaskRepository : TaskRepository {
 
     override fun observeIn(window: TimeWindow): Flow<List<Task>> = throw UnsupportedOperationException()
 
+    override fun observeDue(): Flow<List<Task>> = throw UnsupportedOperationException()
+
     fun require(id: Long): Task = tasks.getValue(id)
 
     fun contains(id: Long): Boolean = id in tasks
@@ -99,6 +101,15 @@ class FakeNotifier : ReminderNotifier {
     /** Simulates the user swiping the notification away. */
     fun swipe(taskId: Long) {
         showing.remove(taskId)
+    }
+}
+
+class FakePane : ReminderPane {
+    /** Every [show] call, in order: task id to canSnooze. */
+    val shown = mutableListOf<Pair<Long, Boolean>>()
+
+    override fun show(task: Task, canSnooze: Boolean) {
+        shown += task.id to canSnooze
     }
 }
 

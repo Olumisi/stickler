@@ -26,7 +26,8 @@ class ReminderEngineTest {
     private val scheduler = FakeAlarmScheduler()
     private val notifier = FakeNotifier()
     private val settings = FakeSettingsRepository()
-    private val engine = ReminderEngine(repo, scheduler, notifier, settings, clock)
+    private val pane = FakePane()
+    private val engine = ReminderEngine(repo, scheduler, notifier, pane, settings, clock)
 
     private fun test(block: suspend () -> Unit) = runBlocking { block() }
 
@@ -578,5 +579,110 @@ class ReminderEngineTest {
 
         assertTrue(scheduler.pending.isEmpty())
         assertTrue(notifier.showing.isEmpty())
+    }
+
+    // --- Stickler pane ---
+
+    @Test
+    fun taskDue_showsPaneAndNotification() = test {
+        val id = dueTask()
+
+        assertEquals(listOf(id to true), pane.shown)
+        assertEquals(true, notifier.showing[id])
+    }
+
+    @Test
+    fun pane_neverReplacesTheNotification() = test {
+        val id = dueTask()
+        notifier.swipe(id)
+        engine.onDismissed(id)
+        engine.onRepost(id)
+        notifier.showing.clear()
+        engine.rescheduleAll()
+
+        // Every pane show came with a notification show.
+        assertEquals(3, pane.shown.size)
+        assertEquals(3, notifier.showCount)
+        assertTrue(id in notifier.showing)
+    }
+
+    @Test
+    fun repost_reshowsPane() = test {
+        val id = dueTask()
+        notifier.swipe(id)
+        engine.onDismissed(id)
+
+        engine.onRepost(id)
+
+        assertEquals(listOf(id to true, id to true), pane.shown)
+    }
+
+    @Test
+    fun rescheduleAll_restoresPaneForDueTasks() = test {
+        val id = dueTask()
+        pane.shown.clear()
+
+        engine.rescheduleAll()
+
+        assertEquals(listOf(id to true), pane.shown)
+    }
+
+    @Test
+    fun pane_reportsWhenSnoozesAreUsedUp() = test {
+        settings.settings = Settings(maxSnoozes = 1)
+        val id = dueTask()
+        engine.onSnooze(id)
+        clock.advance(ReminderPolicy.SNOOZE)
+
+        engine.onTaskDue(id)
+
+        assertEquals(id to false, pane.shown.last())
+    }
+
+    @Test
+    fun silentTitleEdit_doesNotReshowPane() = test {
+        val id = dueTask()
+
+        engine.editTask(id, "Renamed", repo.require(id).scheduledAt)
+
+        assertEquals(1, pane.shown.size)
+    }
+
+    @Test
+    fun resolvedOrSnoozedTask_neverShowsPane() = test {
+        val done = dueTask()
+        val snoozed = dueTask()
+        engine.onDone(done)
+        engine.onSnooze(snoozed)
+        pane.shown.clear()
+
+        engine.onRepost(done)
+        engine.onRepost(snoozed)
+        engine.onTaskDue(done)
+        engine.restorePane()
+
+        assertTrue(pane.shown.isEmpty())
+    }
+
+    @Test
+    fun restorePane_showsLatestDueTaskOnly() = test {
+        val first = dueTask()
+        val second = dueTask()
+        pane.shown.clear()
+
+        engine.restorePane()
+
+        assertTrue(second > first)
+        assertEquals(listOf(second to true), pane.shown)
+        assertEquals(2, notifier.showCount) // notifications aren't re-posted
+    }
+
+    @Test
+    fun restorePane_withNothingDue_doesNothing() = test {
+        engine.createTestTask()
+
+        engine.restorePane()
+
+        assertTrue(pane.shown.isEmpty())
     }
 }

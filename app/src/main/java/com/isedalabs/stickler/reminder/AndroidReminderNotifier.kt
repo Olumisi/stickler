@@ -40,6 +40,18 @@ class AndroidReminderNotifier @Inject constructor(
             Log.w(TAG, "Notifications not allowed; task ${task.id} is due but can't be shown")
             return
         }
+        try {
+            manager.notify(task.id.notificationId, build(task, canSnooze, silent))
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Notification permission revoked", e)
+        }
+    }
+
+    /**
+     * The reminder notification for [task]. The pane's foreground service uses the same one, under
+     * the same id, so there's never a second notification. Standard template only (Android 17 note).
+     */
+    fun build(task: Task, canSnooze: Boolean, silent: Boolean): Notification {
         val dueAt = task.scheduledAt.atZone(ZoneId.systemDefault()).format(TIME_FORMAT)
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_reminder)
@@ -53,6 +65,7 @@ class AndroidReminderNotifier @Inject constructor(
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setSilent(silent)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openAppIntent())
             .setDeleteIntent(action(ReminderIntents.ACTION_DISMISSED, task.id))
             .addAction(0, context.getString(R.string.reminder_action_done), action(ReminderIntents.ACTION_DONE, task.id))
@@ -60,11 +73,7 @@ class AndroidReminderNotifier @Inject constructor(
         if (canSnooze) {
             builder.addAction(0, context.getString(R.string.reminder_action_snooze), action(ReminderIntents.ACTION_SNOOZE, task.id))
         }
-        try {
-            manager.notify(task.id.notificationId, builder.build())
-        } catch (e: SecurityException) {
-            Log.w(TAG, "Notification permission revoked", e)
-        }
+        return builder.build()
     }
 
     override fun cancel(taskId: Long) = manager.cancel(taskId.notificationId)

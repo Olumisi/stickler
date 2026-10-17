@@ -2,6 +2,8 @@ package com.isedalabs.stickler.di
 
 import com.isedalabs.stickler.core.reminder.AlarmScheduler
 import com.isedalabs.stickler.core.reminder.ReminderNotifier
+import com.isedalabs.stickler.core.reminder.ReminderPane
+import com.isedalabs.stickler.pane.AndroidReminderPane
 import com.isedalabs.stickler.reminder.AndroidAlarmScheduler
 import com.isedalabs.stickler.reminder.AndroidReminderNotifier
 import dagger.Binds
@@ -19,4 +21,7 @@ abstract class ReminderModule {
 
     @Binds
     abstract fun bindReminderNotifier(impl: AndroidReminderNotifier): ReminderNotifier
+
+    @Binds
+    abstract fun bindReminderPane(impl: AndroidReminderPane): ReminderPane
 }

@@ -2,10 +2,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Reminders (spec: Android platform constraints). No USE_EXACT_ALARM or SYSTEM_ALERT_WINDOW (Play policy). -->
+    <!-- Reminders (spec: Android platform constraints). No USE_EXACT_ALARM (Play policy). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <!-- Stickler pane only (spec decision 2026-10-16): overlay window hosted by a specialUse foreground service. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <application
         android:name=".SticklerApp"
@@ -33,6 +38,15 @@
         <receiver
             android:name=".reminder.ReminderReceiver"
             android:exported="false" />
+
+        <service
+            android:name=".pane.SticklerPaneService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows the user's due task as a floating card over other apps until they mark it Done, Missed or Snooze; the user turned this on by granting Display over other apps." />
+        </service>
 
         <receiver
             android:name=".reminder.SystemEventsReceiver"

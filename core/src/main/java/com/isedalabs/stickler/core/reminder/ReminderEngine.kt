@@ -8,6 +8,7 @@ import com.isedalabs.stickler.core.data.TaskStatus
 import com.isedalabs.stickler.core.data.canDelete
 import com.isedalabs.stickler.core.data.canEditTime
 import com.isedalabs.stickler.core.data.canEditTitle
+import com.isedalabs.stickler.core.data.canSnooze
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Clock
@@ -46,6 +47,7 @@ class ReminderEngine @Inject constructor(
     private val tasks: TaskRepository,
     private val scheduler: AlarmScheduler,
     private val notifier: ReminderNotifier,
+    private val pane: ReminderPane,
     private val settings: SettingsRepository,
     private val clock: Clock,
 ) {
@@ -135,6 +137,15 @@ class ReminderEngine @Inject constructor(
         if (task.status == TaskStatus.Due) show(task)
     }
 
+    /**
+     * The app came to the foreground: bring back the pane for the current due task, in case its
+     * service was killed. The notifications are already up; this only (re)starts the pane.
+     */
+    suspend fun restorePane() = mutex.withLock {
+        val task = PanePolicy.currentTask(tasks.getActive().filter { it.status == TaskStatus.Due }) ?: return@withLock
+        pane.show(task, canSnooze(task))
+    }
+
     /** After boot, app update or an exact-alarm permission change: restore alarms and notifications. */
     suspend fun rescheduleAll() = mutex.withLock {
         val now = clock.instant()
@@ -182,7 +193,16 @@ class ReminderEngine @Inject constructor(
     }
 
     /** Snoozes per task come from the app-wide setting (default 2). */
-    private suspend fun canSnooze(task: Task) = task.snoozeCount < settings.get().maxSnoozes
+    private suspend fun canSnooze(task: Task) = task.canSnooze(settings.get().maxSnoozes)
 
-    private suspend fun show(task: Task, silent: Boolean = false) = notifier.show(task, canSnooze(task), silent)
+    /**
+     * The notification is always posted, pane or not: it's the fallback when the overlay permission
+     * is missing or the phone is locked, and the pane's foreground service reuses it. A silent update
+     * (title fix) doesn't need the pane: it follows the database on its own.
+     */
+    private suspend fun show(task: Task, silent: Boolean = false) {
+        val canSnooze = canSnooze(task)
+        notifier.show(task, canSnooze, silent)
+        if (!silent) pane.show(task, canSnooze)
+    }
 }

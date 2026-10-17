@@ -46,6 +46,9 @@ fun Task.canEditTime(now: Instant): Boolean = status == TaskStatus.Scheduled && 
 /** Only a task whose time hasn't come can be deleted; a due task is resolved with Done or Missed. */
 fun Task.canDelete(now: Instant): Boolean = canEditTime(now)
 
+/** Snoozes per task come from the app-wide setting [maxSnoozes] (default 2); no daily cap. */
+fun Task.canSnooze(maxSnoozes: Int): Boolean = snoozeCount < maxSnoozes
+
 enum class TaskStatus {
     Scheduled, Due, Snoozed, Done, Missed;
 

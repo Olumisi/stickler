@@ -37,4 +37,13 @@ class TaskRulesTest {
             assertEquals(Rules(title = false, time = false, delete = false), rules(TaskStatus.Missed, at))
         }
     }
+
+    @Test
+    fun canSnooze_untilTheAppWideLimit() {
+        val task = Task(title = "t", scheduledAt = now)
+        assertEquals(true, task.copy(snoozeCount = 0).canSnooze(2))
+        assertEquals(true, task.copy(snoozeCount = 1).canSnooze(2))
+        assertEquals(false, task.copy(snoozeCount = 2).canSnooze(2))
+        assertEquals(false, task.copy(snoozeCount = 0).canSnooze(0))
+    }
 }
