@@ -7,6 +7,19 @@
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
+# Per-machine IDE state (selected device, device manager, project name, Studio extras)
+/.idea/.name
+/.idea/deploymentTargetSelector.xml
+/.idea/deploymentTargetDropDown.xml
+/.idea/deviceManager.xml
+/.idea/appInsightsSettings.xml
+/.idea/studiobot.xml
+/.idea/other.xml
+/.idea/tasks.xml
+/.idea/shelf
+/.idea/dictionaries
+/.idea/usage.statistics.xml
+/.idea/markdown.xml
 .DS_Store
 /build
 /captures
