@@ -39,6 +39,8 @@ CLI builds need a JDK: if `JAVA_HOME` isn't set, use Android Studio's bundled on
 - Snoozes per task come from the single app-wide setting (default 2). No daily cap.
 - Work in small slices: one feature, tests passing, then commit with a clear message.
 - Ask before adding a new dependency.
+- Never read files outside the project folder.
+- Use the built-in Edit and Write tools for file changes, not shell scripts or piped code.
 
 ## Workflow
 1. Plan first (plan mode) and wait for approval.
