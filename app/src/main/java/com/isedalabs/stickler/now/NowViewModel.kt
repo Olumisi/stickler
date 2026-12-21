@@ -49,8 +49,8 @@ class NowViewModel @Inject constructor(
 
     fun missed(task: Task) {
         viewModelScope.launch {
-            engine.onMissed(task.id)
-            _undo.send(MissedUndo(task))
+            // Offer Undo only if this tap actually marked it (not already resolved elsewhere).
+            if (engine.onMissed(task.id)) _undo.send(MissedUndo(task))
         }
     }
 

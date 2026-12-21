@@ -64,9 +64,18 @@ class ReviewViewModel @Inject constructor(
         if (_date.value < today()) _date.value = _date.value.plusDays(1)
     }
 
+    private val _rolledDates = MutableStateFlow<Set<LocalDate>>(emptySet())
+
+    /** Days whose unfinished tasks were rolled in this session; the roll button hides for them. */
+    val rolledDates: StateFlow<Set<LocalDate>> = _rolledDates.asStateFlow()
+
     fun rollUnfinishedToTomorrow() {
         val ids = review.value?.unfinished?.map { it.id } ?: return
-        viewModelScope.launch { _rolled.send(engine.rollToTomorrow(ids, zone)) }
+        val day = _date.value
+        viewModelScope.launch {
+            _rolled.send(engine.rollToTomorrow(ids, zone))
+            _rolledDates.value = _rolledDates.value + day
+        }
     }
 
     private fun today(): LocalDate = clock.instant().atZone(zone).toLocalDate()

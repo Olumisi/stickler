@@ -123,6 +123,16 @@ class DayReviewTest {
     }
 
     @Test
+    fun rollToTomorrow_afterTheRolledCopyIsResolved_stillDoesNotDuplicate() = runBlocking {
+        val a = missedAt("09:00")
+        engine.rollToTomorrow(listOf(a), zone)
+        val copy = repo.getActive().single()
+        repo.update(copy.copy(status = TaskStatus.Done))
+
+        assertEquals(0, engine.rollToTomorrow(listOf(a), zone))
+    }
+
+    @Test
     fun rollToTomorrow_skipsTasksNotMissed_andTimesAlreadyPast() = runBlocking {
         val missedYesterday = repo.insert(
             Task(title = "old", scheduledAt = Instant.parse("2026-09-26T09:00:00Z"), status = TaskStatus.Missed),

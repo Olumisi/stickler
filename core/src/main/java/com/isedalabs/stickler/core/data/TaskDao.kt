@@ -29,6 +29,10 @@ interface TaskDao {
     @Query("SELECT * FROM task WHERE scheduledAt >= :start AND scheduledAt < :end ORDER BY scheduledAt, id")
     fun observeBetween(start: Instant, end: Instant): Flow<List<Task>>
 
+    /** Tasks scheduled in `[start, end)`, once. */
+    @Query("SELECT * FROM task WHERE scheduledAt >= :start AND scheduledAt < :end ORDER BY scheduledAt, id")
+    suspend fun getBetween(start: Instant, end: Instant): List<Task>
+
     @Query("SELECT * FROM task WHERE status = 'Due' ORDER BY scheduledAt, id")
     fun observeDue(): Flow<List<Task>>
 

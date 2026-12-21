@@ -34,6 +34,7 @@ import com.isedalabs.stickler.R
 import com.isedalabs.stickler.core.reminder.ReminderPolicy
 import com.isedalabs.stickler.pane.dueSinceText
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -116,7 +117,9 @@ fun MissedUndoHost(viewModel: NowViewModel, modifier: Modifier = Modifier) {
     val markedMissed = stringResource(R.string.undo_missed_title)
 
     LaunchedEffect(viewModel) {
-        viewModel.undo.collect { missed ->
+        // collectLatest: a newer Missed replaces the bar at once instead of queueing behind it, so each
+        // bar is shown inside its own 10-second window.
+        viewModel.undo.collectLatest { missed ->
             val dismiss = launch {
                 delay(ReminderPolicy.UNDO_WINDOW.toMillis())
                 snackbar.currentSnackbarData?.dismiss()

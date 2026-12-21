@@ -58,6 +58,8 @@ class FakeTaskRepository : TaskRepository {
 
     override suspend fun getActive(): List<Task> = tasks.values.filter { it.status.isActive }
 
+    override suspend fun getIn(window: TimeWindow): List<Task> = tasks.values.filter { it.scheduledAt in window }
+
     override fun observeAll(): Flow<List<Task>> = throw UnsupportedOperationException()
 
     override fun observeIn(window: TimeWindow): Flow<List<Task>> = throw UnsupportedOperationException()

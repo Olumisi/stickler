@@ -120,12 +120,16 @@ class ReminderEngine @Inject constructor(
         }
     }
 
-    /** The user marked the task Missed: clear it everywhere and offer Undo for [ReminderPolicy.UNDO_WINDOW]. */
-    suspend fun onMissed(taskId: Long) = mutex.withLock {
+    /**
+     * The user marked the task Missed: clear it everywhere and offer Undo for [ReminderPolicy.UNDO_WINDOW].
+     * Returns false if there was nothing to mark (already resolved or gone), so no Undo is offered.
+     */
+    suspend fun onMissed(taskId: Long): Boolean = mutex.withLock {
         val missed = resolveLocked(taskId, ReminderEventType.MarkedMissed) {
             it.copy(status = TaskStatus.Missed, missedReason = MissedReason.UserMarked, remindAt = null)
         }
         if (missed != null) notifier.showMissedUndo(missed)
+        missed != null
     }
 
     /**
@@ -184,7 +188,9 @@ class ReminderEngine @Inject constructor(
             val at = target.toInstant()
             if (!at.isAfter(now)) continue
             val planId = plans.getOrCreateDayPlan(target.toLocalDate(), zone)
-            val alreadyRolled = tasks.getActive().any { it.planId == planId && it.title == task.title && it.scheduledAt == at }
+            // Any task already at that time with that title, whatever its state, counts as rolled.
+            val targetDay = com.isedalabs.stickler.core.data.dayWindow(target.toLocalDate(), zone)
+            val alreadyRolled = tasks.getIn(targetDay).any { it.title == task.title && it.scheduledAt == at }
             if (alreadyRolled) continue
             val newId = tasks.insert(
                 Task(planId = planId, title = task.title, note = task.note, scheduledAt = at, durationMin = task.durationMin, remindAt = at),

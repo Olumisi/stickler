@@ -43,6 +43,7 @@ private val TIME_FORMAT = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 fun ReviewScreen(viewModel: ReviewViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val date by viewModel.date.collectAsState()
     val review by viewModel.review.collectAsState()
+    val rolledDates by viewModel.rolledDates.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val resources = LocalContext.current.resources
 
@@ -105,7 +106,7 @@ fun ReviewScreen(viewModel: ReviewViewModel, onBack: () -> Unit, modifier: Modif
                 }
             }
             items(current.items, key = { it.task.id }) { ReviewRow(it) }
-            if (current.unfinished.isNotEmpty()) {
+            if (current.unfinished.isNotEmpty() && date !in rolledDates) {
                 item {
                     Button(onClick = viewModel::rollUnfinishedToTomorrow, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                         Text(
@@ -121,14 +122,16 @@ fun ReviewScreen(viewModel: ReviewViewModel, onBack: () -> Unit, modifier: Modif
 @Composable
 private fun ReviewRow(item: ReviewItem) {
     val zone = ZoneId.systemDefault()
+    val missedWhy = when (item.missedReason) {
+        MissedReason.NextTaskDue -> stringResource(R.string.status_missed_handed_over)
+        MissedReason.PlanEnded -> stringResource(R.string.status_missed_plan_ended)
+        MissedReason.UserMarked, null -> stringResource(R.string.review_missed_marked)
+    }
     val outcome = when (item.outcome) {
         ReviewOutcome.DoneOnTime -> stringResource(R.string.status_done)
-        ReviewOutcome.DoneLate -> stringResource(R.string.status_done_late)
-        ReviewOutcome.Missed -> when (item.missedReason) {
-            MissedReason.NextTaskDue -> stringResource(R.string.status_missed_handed_over)
-            MissedReason.PlanEnded -> stringResource(R.string.status_missed_plan_ended)
-            MissedReason.UserMarked, null -> stringResource(R.string.review_missed_marked)
-        }
+        // Done late keeps why it was missed (spec decision 2026-12-21).
+        ReviewOutcome.DoneLate -> stringResource(R.string.status_done_late) + " (" + missedWhy + ")"
+        ReviewOutcome.Missed -> missedWhy
         ReviewOutcome.Open -> stringResource(R.string.review_open)
     }
     val snoozes = if (item.snoozes > 0) {
