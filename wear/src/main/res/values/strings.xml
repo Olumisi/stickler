@@ -1,3 +1,23 @@
 <resources>
     <string name="app_name">Stickler</string>
+
+    <string name="channel_watch">Task reminders</string>
+    <string name="channel_watch_urgent">Urgent task reminders</string>
+    <string name="watch_due_now">Due now</string>
+    <string name="watch_done">Done</string>
+    <string name="watch_missed">Missed</string>
+    <string name="watch_phone_unreachable">Couldn\'t reach your phone. Try again, or use the phone.</string>
+
+    <string name="tile_label">Current task</string>
+    <string name="tile_description">The task Stickler is keeping in front of you, with Done.</string>
+    <string name="tile_nothing_due">Nothing due</string>
+    <string name="tile_due_since">Due since %1$s</string>
+    <plurals name="tile_more_due">
+        <item quantity="one">+%1$d more due</item>
+        <item quantity="other">+%1$d more due</item>
+    </plurals>
+
+    <string name="complication_label">Stickler task</string>
+    <string name="complication_preview">Stretch</string>
+    <string name="complication_clear">Clear</string>
 </resources>
