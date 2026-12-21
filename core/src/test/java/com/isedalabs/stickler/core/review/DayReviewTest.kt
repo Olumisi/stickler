@@ -87,7 +87,8 @@ class DayReviewTest {
     private val scheduler = FakeAlarmScheduler()
     private val plans = FakePlanRepository()
     private val engine = ReminderEngine(
-        repo, scheduler, FakeNotifier(), FakePane(), FakeSettingsRepository(), FakeEventLog(), plans, clock,
+        repo, scheduler, FakeNotifier(), FakePane(), com.isedalabs.stickler.core.reminder.FakeWatch(),
+        FakeSettingsRepository(), FakeEventLog(), plans, clock,
     )
 
     private suspend fun missedAt(time: String): Long {

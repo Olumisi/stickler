@@ -1,5 +1,6 @@
 package com.isedalabs.stickler.core.reminder
 
+import com.isedalabs.stickler.core.data.Device
 import com.isedalabs.stickler.core.data.MissedReason
 import com.isedalabs.stickler.core.data.PlanRepository
 import com.isedalabs.stickler.core.data.canMarkDoneLate
@@ -55,6 +56,7 @@ class ReminderEngine @Inject constructor(
     private val scheduler: AlarmScheduler,
     private val notifier: ReminderNotifier,
     private val pane: ReminderPane,
+    private val watch: ReminderWatch,
     private val settings: SettingsRepository,
     private val events: ReminderEventLog,
     private val plans: PlanRepository,
@@ -114,8 +116,9 @@ class ReminderEngine @Inject constructor(
 
     suspend fun onTaskDue(taskId: Long) = mutex.withLock { taskDueLocked(taskId) }
 
-    suspend fun onDone(taskId: Long) = mutex.withLock {
-        resolveLocked(taskId, ReminderEventType.Done) {
+    /** Done from the phone (notification, pane, Now screen) or, with [device] Watch, from the watch. */
+    suspend fun onDone(taskId: Long, device: Device = Device.Phone) = mutex.withLock {
+        resolveLocked(taskId, ReminderEventType.Done, device) {
             it.copy(status = TaskStatus.Done, completedAt = clock.instant(), remindAt = null)
         }
     }
@@ -124,8 +127,8 @@ class ReminderEngine @Inject constructor(
      * The user marked the task Missed: clear it everywhere and offer Undo for [ReminderPolicy.UNDO_WINDOW].
      * Returns false if there was nothing to mark (already resolved or gone), so no Undo is offered.
      */
-    suspend fun onMissed(taskId: Long): Boolean = mutex.withLock {
-        val missed = resolveLocked(taskId, ReminderEventType.MarkedMissed) {
+    suspend fun onMissed(taskId: Long, device: Device = Device.Phone): Boolean = mutex.withLock {
+        val missed = resolveLocked(taskId, ReminderEventType.MarkedMissed, device) {
             it.copy(status = TaskStatus.Missed, missedReason = MissedReason.UserMarked, remindAt = null)
         }
         if (missed != null) notifier.showMissedUndo(missed)
@@ -152,6 +155,7 @@ class ReminderEngine @Inject constructor(
         val canSnooze = canSnooze(due)
         notifier.show(due, canSnooze, silent = true)
         pane.show(due, canSnooze)
+        watch.refresh()
         log(taskId, ReminderEventType.Undone)
         scheduleRealert(taskId, settings.get().realertIntervalMin)
         schedulePlanEnd(due)
@@ -218,6 +222,7 @@ class ReminderEngine @Inject constructor(
         scheduler.cancel(taskId, AlarmKind.Realert)
         notifier.cancel(taskId)
         scheduler.schedule(taskId, until, AlarmKind.TaskDue)
+        watch.refresh()
         log(taskId, ReminderEventType.Snoozed)
         true
     }
@@ -261,6 +266,7 @@ class ReminderEngine @Inject constructor(
     suspend fun restoreSurfaces() = mutex.withLock {
         val due = tasks.getActive().filter { it.status == TaskStatus.Due }
         for (task in due) notifier.show(task, canSnooze(task), silent = true)
+        watch.refresh()
         val current = PanePolicy.currentTask(due) ?: return@withLock
         pane.show(current, canSnooze(current))
     }
@@ -360,7 +366,12 @@ class ReminderEngine @Inject constructor(
     }
 
     /** Returns the resolved task, or null if there was nothing to resolve. */
-    private suspend fun resolveLocked(taskId: Long, event: ReminderEventType, transform: (Task) -> Task): Task? {
+    private suspend fun resolveLocked(
+        taskId: Long,
+        event: ReminderEventType,
+        device: Device,
+        transform: (Task) -> Task,
+    ): Task? {
         val task = tasks.get(taskId)
         if (task == null) {
             // Done/Missed from a notification whose task no longer exists: still clear it.
@@ -375,20 +386,23 @@ class ReminderEngine @Inject constructor(
         val resolved = transform(task)
         tasks.update(resolved)
         cancelReminders(taskId)
-        log(taskId, event)
+        log(taskId, event, device)
         return resolved
     }
 
+    /** Clears every alarm and the notification; the watch then shows whatever is still due (or nothing). */
     private fun cancelReminders(taskId: Long) {
         AlarmKind.entries.forEach { scheduler.cancel(taskId, it) }
         notifier.cancel(taskId)
+        watch.refresh()
     }
 
     private fun scheduleRealert(taskId: Long, intervalMin: Int) {
         scheduler.schedule(taskId, clock.instant().plus(Duration.ofMinutes(intervalMin.toLong())), AlarmKind.Realert)
     }
 
-    private suspend fun log(taskId: Long, type: ReminderEventType) = events.log(taskId, type, clock.instant())
+    private suspend fun log(taskId: Long, type: ReminderEventType, device: Device = Device.Phone) =
+        events.log(taskId, type, clock.instant(), device)
 
     /** Snoozes per task come from the app-wide setting (default 2). */
     private suspend fun canSnooze(task: Task) = task.canSnooze(settings.get().maxSnoozes)
@@ -401,6 +415,12 @@ class ReminderEngine @Inject constructor(
     private suspend fun show(task: Task, silent: Boolean = false, escalated: Boolean = false, alert: Boolean = false) {
         val canSnooze = canSnooze(task)
         notifier.show(task, canSnooze, silent, escalated)
-        if (!silent) pane.show(task, canSnooze, alert, escalated)
+        if (silent) {
+            watch.refresh()
+        } else {
+            pane.show(task, canSnooze, alert, escalated)
+            // Spec ladder: the watch vibrates at the task time and on each re-alert.
+            watch.alert(task, escalated)
+        }
     }
 }

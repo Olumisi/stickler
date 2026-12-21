@@ -50,6 +50,19 @@
                 android:value="Shows the user's due task as a floating card over other apps until they mark it Done, Missed or Snooze; the user turned this on by granting Display over other apps." />
         </service>
 
+        <!-- Done/Missed from the watch app (Wearable Data Layer messages). -->
+        <service
+            android:name=".watch.WatchMessageService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/stickler/action"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".reminder.SystemEventsReceiver"
             android:exported="true">

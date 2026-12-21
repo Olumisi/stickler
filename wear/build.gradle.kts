@@ -48,6 +48,11 @@ dependencies {
     implementation(libs.androidx.wear.compose.material3)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    implementation(libs.play.services.wearable)
+    implementation(libs.androidx.wear.tiles)
+    implementation(libs.androidx.wear.protolayout)
+    implementation(libs.androidx.wear.complications.data.source.ktx)
+    implementation(libs.androidx.wear.ongoing)
     testImplementation(libs.junit)
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

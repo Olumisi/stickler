@@ -24,4 +24,7 @@ abstract class ReminderModule {
 
     @Binds
     abstract fun bindReminderPane(impl: AndroidReminderPane): ReminderPane
+
+    @Binds
+    abstract fun bindReminderWatch(impl: com.isedalabs.stickler.watch.DataLayerReminderWatch): com.isedalabs.stickler.core.reminder.ReminderWatch
 }

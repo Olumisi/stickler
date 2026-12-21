@@ -178,6 +178,20 @@ class FakePane : ReminderPane {
     }
 }
 
+class FakeWatch : ReminderWatch {
+    /** Every alert, in order: task id to escalated. */
+    val alerts = mutableListOf<Pair<Long, Boolean>>()
+    var refreshes = 0
+
+    override fun alert(task: Task, escalated: Boolean) {
+        alerts += task.id to escalated
+    }
+
+    override fun refresh() {
+        refreshes++
+    }
+}
+
 class MutableClock(var now: Instant) : Clock() {
     override fun instant(): Instant = now
     override fun getZone(): ZoneId = ZoneOffset.UTC

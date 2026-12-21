@@ -29,7 +29,8 @@ class ReminderEngineTest {
     private val pane = FakePane()
     private val events = FakeEventLog()
     private val plans = FakePlanRepository()
-    private val engine = ReminderEngine(repo, scheduler, notifier, pane, settings, events, plans, clock)
+    private val watch = FakeWatch()
+    private val engine = ReminderEngine(repo, scheduler, notifier, pane, watch, settings, events, plans, clock)
 
     private fun test(block: suspend () -> Unit) = runBlocking { block() }
 
