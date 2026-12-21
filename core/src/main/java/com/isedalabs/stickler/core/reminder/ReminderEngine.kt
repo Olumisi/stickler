@@ -138,12 +138,16 @@ class ReminderEngine @Inject constructor(
     }
 
     /**
-     * The app came to the foreground: bring back the pane for the current due task, in case its
-     * service was killed. The notifications are already up; this only (re)starts the pane.
+     * The app came to the foreground: bring back every due task's surfaces, in case the pane's
+     * service was killed. Its foreground notification is the task's own reminder notification, so a
+     * crash or kill of the service takes that notification with it; re-post each one (silently, it's
+     * not a new alert), then (re)start the pane for the current task.
      */
-    suspend fun restorePane() = mutex.withLock {
-        val task = PanePolicy.currentTask(tasks.getActive().filter { it.status == TaskStatus.Due }) ?: return@withLock
-        pane.show(task, canSnooze(task))
+    suspend fun restoreSurfaces() = mutex.withLock {
+        val due = tasks.getActive().filter { it.status == TaskStatus.Due }
+        for (task in due) notifier.show(task, canSnooze(task), silent = true)
+        val current = PanePolicy.currentTask(due) ?: return@withLock
+        pane.show(current, canSnooze(current))
     }
 
     /** After boot, app update or an exact-alarm permission change: restore alarms and notifications. */

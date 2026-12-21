@@ -61,6 +61,7 @@ class SticklerPaneService : Service() {
         // current foreground task if there is one; the database decides which task the pane shows.
         val fgId = foregroundId
         val fgNotification = foregroundNotification
+        val restarted = fgId == null && (taskId == null || notification == null)
         val promoted = when {
             fgId != null && fgNotification != null -> promote(fgId, fgNotification)
             taskId != null && notification != null -> promote(taskId, notification)
@@ -75,7 +76,13 @@ class SticklerPaneService : Service() {
         if (observing == null) {
             // The emission is only a trigger: render() reads the Due tasks afresh, so a stale emission
             // can't stop the service just after a new task became due.
-            observing = scope.launch { tasks.observeDue().collect { render() } }
+            observing = scope.launch {
+                // The process was killed with the service, and its foreground notification (a due
+                // task's own reminder) went with it: re-post every due reminder before anything else,
+                // so the notification fallback survives even if the pane can't come back.
+                if (restarted) repostDue()
+                tasks.observeDue().collect { render() }
+            }
         }
         return START_STICKY
     }
@@ -102,14 +109,30 @@ class SticklerPaneService : Service() {
             return
         }
         val previous = foregroundId
-        if (previous == null || due.none { it.id == previous }) {
+        // The service's notification is always the pane task's own (spec: Stickler pane rules).
+        if (previous != current.id) {
             if (!promote(current.id, notifier.build(current, canSnooze, silent = true))) {
                 stopAndClean()
                 return
             }
-            // The engine's cancel can't remove a notification while it's the foreground one; do it now.
-            if (previous != null && tasks.get(previous)?.status != TaskStatus.Due) notifier.cancel(previous)
+            if (previous != null) {
+                val old = tasks.get(previous)
+                if (old?.status == TaskStatus.Due) {
+                    // Moving the foreground role may take the old notification down; it's still due, so keep it.
+                    notifier.show(old, old.canSnooze(settings.get().maxSnoozes), silent = true)
+                } else {
+                    // The engine's cancel can't remove a notification while it's the foreground one; do it now.
+                    notifier.cancel(previous)
+                }
+            }
         }
+    }
+
+    /** Silently re-posts the reminder notification of every Due task. */
+    private suspend fun repostDue() {
+        val maxSnoozes = settings.get().maxSnoozes
+        tasks.getActive().filter { it.status == TaskStatus.Due }
+            .forEach { notifier.show(it, it.canSnooze(maxSnoozes), silent = true) }
     }
 
     private fun promote(taskId: Long, notification: Notification): Boolean {

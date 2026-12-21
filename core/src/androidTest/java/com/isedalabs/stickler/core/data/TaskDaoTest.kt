@@ -49,6 +49,18 @@ class TaskDaoTest {
     }
 
     @Test
+    fun observeDue_emitsOnlyDueTasks_andFollowsChanges() = runBlocking {
+        val at = Instant.parse("2026-09-27T14:00:00Z")
+        TaskStatus.entries.forEach { dao.insert(Task(title = it.name, scheduledAt = at, status = it)) }
+
+        assertEquals(listOf(TaskStatus.Due), dao.observeDue().first().map { it.status })
+
+        val due = dao.observeDue().first().single()
+        dao.update(due.copy(status = TaskStatus.Done))
+        assertTrue(dao.observeDue().first().isEmpty())
+    }
+
+    @Test
     fun getActive_returnsOnlyScheduledDueAndSnoozed() = runBlocking {
         val at = Instant.parse("2026-09-27T14:00:00Z")
         TaskStatus.entries.forEach { dao.insert(Task(title = it.name, scheduledAt = at, status = it)) }

@@ -659,30 +659,56 @@ class ReminderEngineTest {
         engine.onRepost(done)
         engine.onRepost(snoozed)
         engine.onTaskDue(done)
-        engine.restorePane()
+        engine.restoreSurfaces()
 
         assertTrue(pane.shown.isEmpty())
     }
 
     @Test
-    fun restorePane_showsLatestDueTaskOnly() = test {
+    fun restoreSurfaces_showsLatestDueTaskOnly() = test {
         val first = dueTask()
         val second = dueTask()
         pane.shown.clear()
 
-        engine.restorePane()
+        engine.restoreSurfaces()
 
         assertTrue(second > first)
         assertEquals(listOf(second to true), pane.shown)
-        assertEquals(2, notifier.showCount) // notifications aren't re-posted
     }
 
     @Test
-    fun restorePane_withNothingDue_doesNothing() = test {
+    fun restoreSurfaces_repostsEveryDueNotificationSilently() = test {
+        // The pane's service crashed or was killed and took its foreground notification with it.
+        val first = dueTask()
+        val second = dueTask()
+        notifier.swipe(first)
+        notifier.swipe(second)
+
+        engine.restoreSurfaces()
+
+        assertEquals(setOf(first, second), notifier.showing.keys)
+        assertEquals(true, notifier.lastSilent)
+    }
+
+    @Test
+    fun restoreSurfaces_leavesResolvedAndSnoozedTasksAlone() = test {
+        val done = dueTask()
+        val snoozed = dueTask()
+        engine.onDone(done)
+        engine.onSnooze(snoozed)
+
+        engine.restoreSurfaces()
+
+        assertTrue(notifier.showing.isEmpty())
+    }
+
+    @Test
+    fun restoreSurfaces_withNothingDue_doesNothing() = test {
         engine.createTestTask()
 
-        engine.restorePane()
+        engine.restoreSurfaces()
 
         assertTrue(pane.shown.isEmpty())
+        assertTrue(notifier.showing.isEmpty())
     }
 }

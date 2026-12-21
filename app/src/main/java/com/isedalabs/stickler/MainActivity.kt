@@ -59,8 +59,8 @@ class MainActivity : ComponentActivity() {
         // The date, time zone and permissions can all change while the app is in the background.
         todayViewModel.refresh()
         debugViewModel.refreshPermissions()
-        // Bring the pane back if its service was killed while a task is due. The app is in the
-        // foreground, so starting the foreground service is always allowed here.
-        lifecycleScope.launch { engine.restorePane() }
+        // Bring the pane and the due notifications back if the pane's service was killed while a task
+        // is due. The app is in the foreground, so starting the foreground service is allowed here.
+        lifecycleScope.launch { engine.restoreSurfaces() }
     }
 }
