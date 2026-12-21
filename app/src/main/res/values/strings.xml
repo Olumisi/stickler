@@ -87,6 +87,7 @@
 
     <!-- Permissions (Today and debug screens) and Phase 1 debug screen -->
     <string name="debug_title">Reminder spike</string>
+    <string name="perm_battery">Battery unrestricted</string>
     <string name="perm_notifications">Notifications</string>
     <string name="perm_exact_alarms">Exact alarms</string>
     <string name="perm_overlay">Display over other apps</string>
@@ -107,4 +108,30 @@
     <string name="debug_realert_header">Re-alert every %1$d min, escalate after %2$d</string>
     <string name="debug_realert_preset">Re-alert %1$d min</string>
     <string name="debug_task_detail">Due %1$s · next alarm %2$s · snoozes %3$d</string>
+
+    <!-- Settings (Phase 5) -->
+    <string name="today_settings">Settings</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_reminders">Reminders</string>
+    <string name="settings_realert">Remind again every</string>
+    <string name="settings_escalate">Get louder after</string>
+    <string name="settings_escalate_now">the first reminder</string>
+    <string name="settings_snooze_length">Snooze length</string>
+    <string name="settings_snoozes_per_task">Snoozes per task</string>
+    <string name="settings_no_snooze">None</string>
+    <string name="settings_less">Less: %1$s</string>
+    <string name="settings_more">More: %1$s</string>
+    <plurals name="settings_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <plurals name="settings_realerts">
+        <item quantity="one">%1$d ignored reminder</item>
+        <item quantity="other">%1$d ignored reminders</item>
+    </plurals>
+    <string name="settings_section_fullscreen">Full screen</string>
+    <string name="settings_fullscreen">Full-screen alerts</string>
+    <string name="settings_fullscreen_hint">Show a due task over the lock screen, like an alarm. Off by default.</string>
+    <string name="settings_fullscreen_permission_needed">Android must allow full-screen notifications</string>
+    <string name="settings_section_permissions">Permissions</string>
 </resources>

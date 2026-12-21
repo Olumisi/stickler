@@ -23,6 +23,8 @@ import com.isedalabs.stickler.now.NowScreen
 import com.isedalabs.stickler.now.NowViewModel
 import com.isedalabs.stickler.review.ReviewScreen
 import com.isedalabs.stickler.review.ReviewViewModel
+import com.isedalabs.stickler.settings.SettingsScreen
+import com.isedalabs.stickler.settings.SettingsViewModel
 import com.isedalabs.stickler.today.TodayScreen
 import com.isedalabs.stickler.today.TodayViewModel
 import com.isedalabs.stickler.ui.OverlayRequiredScreen
@@ -37,6 +39,7 @@ class MainActivity : ComponentActivity() {
     private val todayViewModel: TodayViewModel by viewModels()
     private val nowViewModel: NowViewModel by viewModels()
     private val reviewViewModel: ReviewViewModel by viewModels()
+    private val settingsViewModel: SettingsViewModel by viewModels()
 
     // The Phase 1 reminder debug screen stays reachable from Today for on-device testing.
     private val debugViewModel: DebugViewModel by viewModels()
@@ -58,6 +61,7 @@ class MainActivity : ComponentActivity() {
                 val now by nowViewModel.state.collectAsState()
                 var showDebug by rememberSaveable { mutableStateOf(false) }
                 var showReview by rememberSaveable { mutableStateOf(false) }
+                var showSettings by rememberSaveable { mutableStateOf(false) }
                 val current = now
                 Box {
                     when {
@@ -74,10 +78,15 @@ class MainActivity : ComponentActivity() {
                             BackHandler { showReview = false }
                             ReviewScreen(reviewViewModel, onBack = { showReview = false })
                         }
+                        showSettings -> {
+                            BackHandler { showSettings = false }
+                            SettingsScreen(settingsViewModel, onBack = { showSettings = false })
+                        }
                         else -> TodayScreen(
                             todayViewModel,
                             onOpenDebug = { showDebug = true },
                             onOpenReview = { showReview = true },
+                            onOpenSettings = { showSettings = true },
                             showDebug = BuildConfig.DEBUG,
                         )
                     }
@@ -98,6 +107,7 @@ class MainActivity : ComponentActivity() {
         // The date, time zone and permissions can all change while the app is in the background.
         todayViewModel.refresh()
         debugViewModel.refreshPermissions()
+        settingsViewModel.refreshPermissions()
         // Bring the pane and the due notifications back if the pane's service was killed while a task
         // is due. The app is in the foreground, so starting the foreground service is allowed here.
         lifecycleScope.launch { engine.restoreSurfaces() }

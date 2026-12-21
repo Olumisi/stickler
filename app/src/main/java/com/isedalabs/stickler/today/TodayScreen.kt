@@ -55,6 +55,7 @@ fun TodayScreen(
     viewModel: TodayViewModel,
     onOpenDebug: () -> Unit,
     onOpenReview: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
     showDebug: Boolean = true,
 ) {
@@ -102,6 +103,7 @@ fun TodayScreen(
                 },
                 actions = {
                     TextButton(onClick = onOpenReview) { Text(stringResource(R.string.today_review)) }
+                    TextButton(onClick = onOpenSettings) { Text(stringResource(R.string.today_settings)) }
                     if (showDebug) TextButton(onClick = onOpenDebug) { Text(stringResource(R.string.today_debug)) }
                 },
             )
