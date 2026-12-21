@@ -102,3 +102,52 @@ Setup for paired emulators (Android Studio Device Manager → "Pair Wearable"; n
 - `am kill` on the phone didn't always end the process (the same pid was seen afterwards), so the process-death path in M1 was found by code review, not reproduced.
 - Both emulators were shut down at the end. The phone emulator has re-alert at 1 min, and its overlay permission is set back to allow.
 - Screenshots: `docs/test-reports/screens/phase-4-phone-pane-fired.png`, `phase-4-phone-after-done.png`, `phase-4-phone-notification-fallback.png`, `phase-4-watch-permission-prompt.png`, `phase-4-watch-card-nothing-due.png`, `phase-4-watch-tile-nothing-due.png`, `phase-4-watch-tile-cold.png`.
+
+## Re-test round 1
+
+Re-tested 2026-12-21 at `148e163` ("Phase 4: test round 1 fixes"), against `git show 148e163` and build-log "Test round 1". Watch emulator `Wear_OS_Small_Round` (API 37) only; the phone emulator wasn't started (see Notes below).
+
+### Verdict
+**Pass with issues.** M1 is fixed: the watch's alert time now comes only from the event log, the new tests show it stays put for quiet changes and moves on each re-alert and snooze end, and the reorder can't affect the phone's surfaces or escalation counting. Minors 1, 2, 3, 5, 6 and 7 are fixed (Minor 5 partly). Minors 4, 8 and 9 stay as known issues, plus one new Minor (R1, from before this round).
+
+### Automated checks
+
+| Command | Result |
+| --- | --- |
+| `./gradlew assembleDebug test lint` | BUILD SUCCESSFUL |
+| Unit tests, forced re-run (`--rerun` on `:core`, `:app`, `:wear` `testDebugUnitTest`) | Pass. **164 tests**, 0 failures, 0 skipped: `:core` 144 (`WatchSyncTest` 18, including the 5 new `stateFor_*` tests), `:app` 16, `:wear` 4 |
+| Lint | No errors. `:wear` 2 warnings (`WearRecents`, Minor 9), `:app` 29 warnings (versions, unused resources, style; same kinds as round 0), `:core` none |
+| `connectedAndroidTest` | Not run. No phone emulator, and the phone-side change is only the Undo `setLocalOnly` and the publisher |
+
+### Items
+
+| Item | How tested | Result | Evidence |
+| --- | --- | --- | --- |
+| **M1** Quiet updates don't vibrate the watch after a phone process restart | Code review plus new unit tests | **Pass** | `DataLayerReminderWatch.kt` keeps no alert state in memory (only `loggedUnavailable`). `publish()` (`:73-80`) reads due tasks and `events.forTask(current.id)` from Room and calls `WatchSync.stateFor` (`WatchSync.kt:62-76`): `alertAt` = latest Fired/Realerted/Escalated, else `scheduledAt`, and `escalated` = latest is Escalated. Because the inputs are all in the DB, a new process publishes the same `taskId@alertAt` key, so the watch's `isNewAlert` (`PhoneDataService.kt:49-54`, which is in prefs and survives a delete) stays quiet |
+| M1 quiet paths | `stateFor_alertTimeIsTheFire_andStaysPutForQuietChanges` (`WatchSyncTest.kt:154`) | Pass | `restoreSurfaces`, title edit, swipe (`onDismissed`) plus `onRepost`, 1 min+ later: same `alertAt`, new title. `stateFor_undoAfterMissedOnTheWatch_doesNotVibrateAgain` (`:192`): same `alertAt` after Missed (Watch) plus Undo. The tests call the pure `stateFor` on the DB state, which is the same thing a restarted process does |
+| M1 re-alert, escalation, snooze end change it | `:173`, `:203` | Pass | Each `onRealert` gives a later `alertAt`. With `escalateAfter = 1`, the 2nd re-alert gives `escalated = true`. Snooze then `onTaskDue` logs a new Fired, so a later `alertAt` |
+| M1 no harm to phone surfaces or ordering | Code review of `ReminderEngine.kt:250-258, 316-321` | Pass | Only `log(...)` moved before `show(...)`. `escalated` is still computed from `events.forTask(...)` **before** the log (`:254`), so `realertsSinceLastFire` counts the same as before, and the existing escalation tests still pass. `realertsSinceLastFire` reads Fired by position, and the Fired event is still logged after the status update and before `scheduleRealert`. `notifier.show` and `pane.show` don't read the event log (only `ReviewViewModel` and the publisher do), so the order can't change what the phone shows. The fallback rule is intact: `show()` still always calls `notifier.show` first (`:416-425`). The only new failure mode: a Room write error in `log` now stops `show` too, where before it came after. Very unlikely, not raised as a finding |
+| Minor 1 Watch reboot/update restores the reminder | Code review plus watch emulator | **Pass** (restore with a cached task: Manual needed) | New `WatchBootReceiver.kt` loads the cached item and shows it with `alert = false`, then updates surfaces; `goAsync` with `finish()` in `finally`. Manifest adds `RECEIVE_BOOT_COMPLETED`. On the watch: `dumpsys package` lists `.wear.reminder.WatchBootReceiver` for `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`, `RECEIVE_BOOT_COMPLETED: granted=true`. After `adb reboot`, `dumpsys activity broadcasts history` shows `BOOT_COMPLETED` `DELIVERED … terminal +858ms` to `WatchBootReceiver`. `logcat -b crash`: nothing from the app |
+| Minor 2 Clear only if the watch still shows that task | Code review | Pass | `WatchActionReceiver.kt:47-55` clears the store, the notification and the surfaces only when `shown == null \|\| shown.taskId == action.taskId`. `MainActivity.kt:80` no longer clears the store itself. The tile (`CurrentTaskTileService.kt:46-48`) renders the store's state after the action. The "delivered, not applied" sub-case is still open (low impact) |
+| Minor 3 Swipe re-post and Undo are quiet on the watch | Code review plus test `:154`, `:192` | Pass | Re-post and Undo log `Reposted` and `Undone`, which aren't in `ALERT_EVENTS`, so `alertAt` stays the same. This matches the spec decision (vibrate on fire and re-alert only) |
+| Minor 5 Tests for the alert/quiet rule | `WatchSyncTest` | Partly fixed | The rule is now in `:core` (`stateFor`) and has 5 tests driven by real engine runs. The watch's `isNewAlert` dedupe (`PhoneDataService.kt:49-54`) is still untested; it's a small key comparison |
+| Minor 6 Log the no-watch error once | Code review | Pass | `DataLayerReminderWatch.kt:55-56`: W with the stack trace once, then D. Not checked on the phone |
+| Minor 7 Undo notification is phone-only | Code review | Pass | `AndroidReminderNotifier.kt:121` `setLocalOnly(true)`. Bridging needs a pairing to see (manual step 7) |
+| Minor 4, 8, 9 | Build log | Known issues | Unchanged, as stated |
+| Watch app still launches | `:wear:installDebug`, `am start` | Pass | `topResumedActivity … wear.presentation.MainActivity`. `docs/test-reports/screens/phase-4-retest-watch-launch.png` ("Stickler / Nothing due") |
+
+### New finding
+
+**R1 (Minor, pre-existing, not a regression).** When two tasks are due at the same time and the one the watch shows is resolved, the watch vibrates for the other. `PhoneDataService.kt:51`: the key `taskId@alertAt` changes from B to A, so `isNewAlert` returns true, even though A's alert already happened. The round 0 code did the same. Spec line 62 says one vibration at the task time and on re-alerts. Decide whether a handover between same-time tasks should buzz (arguably useful), and write it in the spec next to Minor 4.
+
+### Observation (no change needed)
+- After a **phone** reboot, `rescheduleAll` re-shows a Due task with `show(task)` (`ReminderEngine.kt:293`). That alerts on the phone, but nothing is logged, so the watch now stays quiet where it used to vibrate. This fits "quiet unless fire or re-alert", and the next re-alert vibrates the watch as normal.
+
+### Manual tests for Misi (round 1 additions)
+1. **M1** (round 0 step 5): with a task due on paired devices, `adb shell am kill com.isedalabs.stickler` on the phone, then open Stickler on the phone, rename the task, and swipe its notification (if the fallback is in use). Expected: no watch vibration at any point. The next re-alert vibrates once.
+2. **Watch reboot** (round 0 step 9): with a task due, reboot the watch. Expected: within about 10 s of boot, the ongoing reminder and ongoing activity are back, with no vibration.
+3. **Same-time handover** (R1): two quick-add tasks for the same minute, then Done on the watch. Note whether the watch vibrates when the second task appears, and decide whether that's wanted.
+
+### Notes
+- The watch emulator was started with `-no-snapshot-save`, rebooted once, and shut down at the end (`adb devices` empty). The Pixel_10a emulator wasn't started: the phone-side changes are the publisher (covered by unit tests) and one builder flag on the Undo notification. Neither touches the notification or pane paths, which round 0 verified on the device.
+- Full re-run test results are in `core/build/test-results/testDebugUnitTest/` (timestamp 17:03, this run).

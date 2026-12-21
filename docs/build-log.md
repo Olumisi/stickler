@@ -78,6 +78,14 @@ Environment notes (2026-12-21):
 - Minor 7: the phone's Undo notification is local-only.
 - Left as known issues: Minor 4 (same-time tasks: re-alerts of the task not shown don't vibrate the watch), Minor 8 (tile Done can wait up to 20 s when the phone is unreachable) and Minor 9 (lint warnings: newer library versions and WearRecents).
 
+**Handoff (Stage C closed, tag `phase-4`)**
+- Re-test round 1: **Pass with issues**. M1 and Minors 1, 2, 3, 6 and 7 are fixed. Minor 5 is partly fixed: the watch-side duplicate check `isNewAlert` has no unit test. 164 unit tests pass and lint has no errors.
+- Gate: **Manual needed**. Pairing needs the Wear OS companion app and a Google account, so steps are in the report's manual section.
+- Open for Misi: R1. With two tasks due at the same time, resolving the one on the watch vibrates the watch for the other. Should that handover vibrate? Decide this together with Minor 4.
+- Behaviour note: after a phone reboot, a still-due task re-alerts on the phone but the watch stays quiet until the next re-alert.
+- Not tested: the minimum Wear OS 4 (API 33), because the emulator image is API 37.
+- Resume at Stage D (plan below).
+
 ## Stage D: Phase 5 (onboarding and settings), plan
 
 - *First run.* A one-time flow; a "done" flag in SharedPreferences, so no DB migration. Steps, each skippable unless noted:
