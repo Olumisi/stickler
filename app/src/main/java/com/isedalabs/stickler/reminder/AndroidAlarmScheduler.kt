@@ -53,6 +53,7 @@ class AndroidAlarmScheduler @Inject constructor(
             AlarmKind.TaskDue -> ReminderIntents.ACTION_TASK_DUE
             AlarmKind.Repost -> ReminderIntents.ACTION_REPOST
             AlarmKind.Realert -> ReminderIntents.ACTION_REALERT
+            AlarmKind.PlanEnd -> ReminderIntents.ACTION_PLAN_END
         }
 
     private companion object {

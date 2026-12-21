@@ -19,6 +19,7 @@ import com.isedalabs.stickler.MainActivity
 import com.isedalabs.stickler.R
 import com.isedalabs.stickler.core.data.Task
 import com.isedalabs.stickler.core.reminder.ReminderNotifier
+import com.isedalabs.stickler.core.reminder.ReminderPolicy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -95,6 +96,31 @@ class AndroidReminderNotifier @Inject constructor(
 
     override fun cancel(taskId: Long) = manager.cancel(taskId.notificationId)
 
+    /**
+     * "Marked missed · Undo", quiet, for the 10-second Undo window (spec: Missed rules). A separate
+     * tag, so it never replaces or is replaced by the task's reminder notification; it times out by itself.
+     */
+    override fun showMissedUndo(task: Task) {
+        if (!canPost()) return
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_reminder)
+            .setContentTitle(context.getString(R.string.undo_missed_title))
+            .setContentText(task.title)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setTimeoutAfter(ReminderPolicy.UNDO_WINDOW.toMillis())
+            .addAction(0, context.getString(R.string.undo_missed_action), action(ReminderIntents.ACTION_UNDO_MISSED, task.id))
+            .build()
+        try {
+            manager.notify(UNDO_TAG, task.id.notificationId, notification)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Notification permission revoked", e)
+        }
+    }
+
+    override fun cancelMissedUndo(taskId: Long) = manager.cancel(UNDO_TAG, taskId.notificationId)
+
     private fun canPost(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -121,6 +147,7 @@ class AndroidReminderNotifier @Inject constructor(
         private const val TAG = "ReminderNotifier"
         const val CHANNEL_ID = "reminders"
         const val URGENT_CHANNEL_ID = "reminders_urgent"
+        private const val UNDO_TAG = "undo-missed"
         private val TIME_FORMAT = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
         /** Long vibration for escalated re-alerts: three 1-second pulses. */

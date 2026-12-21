@@ -12,4 +12,9 @@ interface ReminderNotifier {
     fun show(task: Task, canSnooze: Boolean, silent: Boolean = false, escalated: Boolean = false)
 
     fun cancel(taskId: Long)
+
+    /** "Marked missed · Undo" for [ReminderPolicy.UNDO_WINDOW] after the user taps Missed. */
+    fun showMissedUndo(task: Task)
+
+    fun cancelMissedUndo(taskId: Long)
 }

@@ -34,7 +34,8 @@ class EscalationTest {
     private val settings = FakeSettingsRepository()
     private val pane = FakePane()
     private val events = FakeEventLog()
-    private val engine = ReminderEngine(repo, scheduler, notifier, pane, settings, events, clock)
+    private val plans = FakePlanRepository()
+    private val engine = ReminderEngine(repo, scheduler, notifier, pane, settings, events, plans, clock)
 
     private fun test(block: suspend () -> Unit) = runBlocking { block() }
 

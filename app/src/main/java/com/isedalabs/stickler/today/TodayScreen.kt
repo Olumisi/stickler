@@ -36,9 +36,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.isedalabs.stickler.R
+import com.isedalabs.stickler.core.data.MissedReason
 import com.isedalabs.stickler.core.data.Task
 import com.isedalabs.stickler.core.data.TaskStatus
 import com.isedalabs.stickler.core.data.canEditTitle
+import com.isedalabs.stickler.core.data.isDoneLate
 import com.isedalabs.stickler.ui.PermissionSection
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -124,7 +126,13 @@ fun TodayScreen(viewModel: TodayViewModel, onOpenDebug: () -> Unit, modifier: Mo
                 }
             }
             items(tasks, key = { it.id }) { task ->
-                TaskRow(task, day.zone, onClick = { viewModel.openEdit(task) })
+                TaskRow(
+                    task = task,
+                    zone = day.zone,
+                    canMarkDoneLate = viewModel.canMarkDoneLate(task),
+                    onClick = { viewModel.openEdit(task) },
+                    onMarkDoneLate = { viewModel.markDoneLate(task) },
+                )
                 HorizontalDivider()
             }
         }
@@ -143,15 +151,38 @@ fun TodayScreen(viewModel: TodayViewModel, onOpenDebug: () -> Unit, modifier: Mo
 }
 
 @Composable
-private fun TaskRow(task: Task, zone: ZoneId, onClick: () -> Unit) {
+private fun TaskRow(
+    task: Task,
+    zone: ZoneId,
+    canMarkDoneLate: Boolean,
+    onClick: () -> Unit,
+    onMarkDoneLate: () -> Unit,
+) {
     ListItem(
         modifier = if (task.canEditTitle) Modifier.clickable(onClick = onClick) else Modifier,
         leadingContent = {
             Text(task.scheduledAt.atZone(zone).format(TIME_FORMAT), style = MaterialTheme.typography.titleMedium)
         },
         headlineContent = { Text(task.title) },
-        supportingContent = { Text(stringResource(task.status.label)) },
+        supportingContent = { Text(statusText(task)) },
+        // Spec (Missed rules): a missed task can be changed to Done until local midnight.
+        trailingContent = if (canMarkDoneLate) {
+            { TextButton(onClick = onMarkDoneLate) { Text(stringResource(R.string.today_mark_done)) } }
+        } else {
+            null
+        },
     )
+}
+
+@Composable
+private fun statusText(task: Task): String = when {
+    task.isDoneLate -> stringResource(R.string.status_done_late)
+    task.status == TaskStatus.Missed -> when (task.missedReason) {
+        MissedReason.NextTaskDue -> stringResource(R.string.status_missed_handed_over)
+        MissedReason.PlanEnded -> stringResource(R.string.status_missed_plan_ended)
+        MissedReason.UserMarked, null -> stringResource(R.string.status_missed)
+    }
+    else -> stringResource(task.status.label)
 }
 
 private val TaskStatus.label: Int

@@ -28,7 +28,8 @@ class ReminderEngineTest {
     private val settings = FakeSettingsRepository()
     private val pane = FakePane()
     private val events = FakeEventLog()
-    private val engine = ReminderEngine(repo, scheduler, notifier, pane, settings, events, clock)
+    private val plans = FakePlanRepository()
+    private val engine = ReminderEngine(repo, scheduler, notifier, pane, settings, events, plans, clock)
 
     private fun test(block: suspend () -> Unit) = runBlocking { block() }
 
@@ -678,11 +679,20 @@ class ReminderEngineTest {
         assertEquals(listOf(second to true), pane.shown)
     }
 
+    /** Two tasks due at the same time: they don't hand over to each other, so both stay Due. */
+    private suspend fun twoDueAtSameTime(): Pair<Long, Long> {
+        val first = engine.createTestTask().taskId
+        val second = engine.createTestTask().taskId
+        clock.advance(ReminderPolicy.TEST_TASK_DELAY)
+        engine.onTaskDue(first)
+        engine.onTaskDue(second)
+        return first to second
+    }
+
     @Test
     fun restoreSurfaces_repostsEveryDueNotificationSilently() = test {
         // The pane's service crashed or was killed and took its foreground notification with it.
-        val first = dueTask()
-        val second = dueTask()
+        val (first, second) = twoDueAtSameTime()
         notifier.swipe(first)
         notifier.swipe(second)
 
@@ -706,8 +716,7 @@ class ReminderEngineTest {
 
     @Test
     fun doneOrMissed_onAlreadyResolvedTask_stillClearsLeftoverNotification() = test {
-        val done = dueTask()
-        val missed = dueTask()
+        val (done, missed) = twoDueAtSameTime()
         engine.onDone(done)
         engine.onMissed(missed)
         // A notification left behind (e.g. by the pane's service stopping) is still showing.

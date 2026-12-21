@@ -9,6 +9,8 @@ import javax.inject.Inject
 interface PlanRepository {
     /** The plan covering local [date] in [zone], created if it doesn't exist yet. */
     suspend fun getOrCreateDayPlan(date: LocalDate, zone: ZoneId): Long
+
+    suspend fun get(id: Long): Plan?
 }
 
 class RoomPlanRepository @Inject constructor(
@@ -21,4 +23,6 @@ class RoomPlanRepository @Inject constructor(
             Plan(title = date.toString(), startDate = window.start, endDate = window.end, createdAt = clock.instant()),
         )
     }
+
+    override suspend fun get(id: Long): Plan? = dao.getById(id)
 }

@@ -20,6 +20,8 @@ class ReminderReceiver : BroadcastReceiver() {
                 ReminderIntents.ACTION_TASK_DUE -> engine.onTaskDue(taskId)
                 ReminderIntents.ACTION_REPOST -> engine.onRepost(taskId)
                 ReminderIntents.ACTION_REALERT -> engine.onRealert(taskId)
+                ReminderIntents.ACTION_PLAN_END -> engine.onPlanEnd(taskId)
+                ReminderIntents.ACTION_UNDO_MISSED -> engine.undoMissed(taskId)
                 ReminderIntents.ACTION_DONE -> engine.onDone(taskId)
                 ReminderIntents.ACTION_MISSED -> engine.onMissed(taskId)
                 ReminderIntents.ACTION_SNOOZE -> engine.onSnooze(taskId)

@@ -1,6 +1,8 @@
 package com.isedalabs.stickler.core.reminder
 
 import com.isedalabs.stickler.core.data.MissedReason
+import com.isedalabs.stickler.core.data.PlanRepository
+import com.isedalabs.stickler.core.data.canMarkDoneLate
 import com.isedalabs.stickler.core.data.ReminderEventLog
 import com.isedalabs.stickler.core.data.ReminderEventType
 import com.isedalabs.stickler.core.data.SettingsRepository
@@ -55,6 +57,7 @@ class ReminderEngine @Inject constructor(
     private val pane: ReminderPane,
     private val settings: SettingsRepository,
     private val events: ReminderEventLog,
+    private val plans: PlanRepository,
     private val clock: Clock,
 ) {
     private val mutex = Mutex()
@@ -117,10 +120,58 @@ class ReminderEngine @Inject constructor(
         }
     }
 
+    /** The user marked the task Missed: clear it everywhere and offer Undo for [ReminderPolicy.UNDO_WINDOW]. */
     suspend fun onMissed(taskId: Long) = mutex.withLock {
-        resolveLocked(taskId, ReminderEventType.MarkedMissed) {
+        val missed = resolveLocked(taskId, ReminderEventType.MarkedMissed) {
             it.copy(status = TaskStatus.Missed, missedReason = MissedReason.UserMarked, remindAt = null)
         }
+        if (missed != null) notifier.showMissedUndo(missed)
+    }
+
+    /**
+     * Undoes a Missed tap within [ReminderPolicy.UNDO_WINDOW]: the task is Due again, without a new
+     * alert, and its re-alerts carry on. Refused once the window has passed, for an automatic Missed,
+     * or if a later task has become due meanwhile (the handover rule would mark it Missed again).
+     */
+    suspend fun undoMissed(taskId: Long): Boolean = mutex.withLock {
+        notifier.cancelMissedUndo(taskId)
+        val task = tasks.get(taskId) ?: return@withLock false
+        if (task.status != TaskStatus.Missed || task.missedReason != MissedReason.UserMarked) return@withLock false
+        val now = clock.instant()
+        val markedAt = events.forTask(taskId).lastOrNull { it.type == ReminderEventType.MarkedMissed }?.at
+            ?: return@withLock false
+        if (Duration.between(markedAt, now) > ReminderPolicy.UNDO_WINDOW) return@withLock false
+        if (laterTaskDue(task, tasks.getActive())) return@withLock false
+        if (planEnded(task, now)) return@withLock false
+        val due = task.copy(status = TaskStatus.Due, missedReason = null, completedAt = null)
+        tasks.update(due)
+        val canSnooze = canSnooze(due)
+        notifier.show(due, canSnooze, silent = true)
+        pane.show(due, canSnooze)
+        log(taskId, ReminderEventType.Undone)
+        scheduleRealert(taskId, settings.get().realertIntervalMin)
+        schedulePlanEnd(due)
+        true
+    }
+
+    /**
+     * Changes a Missed task to Done, until the end of its local day in [zone] (spec: Missed rules).
+     * It keeps its missedReason, so the review shows it as done late.
+     */
+    suspend fun markDoneLate(taskId: Long, zone: java.time.ZoneId): Boolean = mutex.withLock {
+        val task = tasks.get(taskId) ?: return@withLock false
+        val now = clock.instant()
+        if (!task.canMarkDoneLate(now, zone)) return@withLock false
+        tasks.update(task.copy(status = TaskStatus.Done, completedAt = now))
+        notifier.cancelMissedUndo(taskId)
+        log(taskId, ReminderEventType.DoneLate)
+        true
+    }
+
+    /** The plan window ended: an unresolved task is marked Missed (PlanEnded). */
+    suspend fun onPlanEnd(taskId: Long) = mutex.withLock {
+        val task = tasks.get(taskId) ?: return@withLock
+        if (task.status.isActive && planEnded(task, clock.instant())) autoMiss(task, MissedReason.PlanEnded)
     }
 
     /** Returns false if the task isn't Due or has used all its snoozes. */
@@ -184,7 +235,15 @@ class ReminderEngine @Inject constructor(
     /** After boot, app update or an exact-alarm permission change: restore alarms and notifications. */
     suspend fun rescheduleAll() = mutex.withLock {
         val now = clock.instant()
-        for (task in tasks.getActive()) {
+        // Oldest first, so when several came due while the phone was off, the handover leaves the latest.
+        for (stale in tasks.getActive().sortedWith(compareBy<Task>({ it.scheduledAt }, { it.id }))) {
+            // Re-read: an earlier iteration's handover may have resolved it.
+            val task = tasks.get(stale.id)?.takeIf { it.status.isActive } ?: continue
+            if (task.status != TaskStatus.Scheduled && planEnded(task, now)) {
+                autoMiss(task, MissedReason.PlanEnded)
+                continue
+            }
+            if (task.status != TaskStatus.Scheduled) schedulePlanEnd(task)
             when (task.status) {
                 TaskStatus.Scheduled, TaskStatus.Snoozed -> {
                     val at = task.remindAt ?: task.scheduledAt
@@ -204,38 +263,91 @@ class ReminderEngine @Inject constructor(
         val task = tasks.get(taskId) ?: return
         when (task.status) {
             TaskStatus.Scheduled, TaskStatus.Snoozed -> {
+                val now = clock.instant()
+                if (planEnded(task, now)) {
+                    autoMiss(task, MissedReason.PlanEnded)
+                    return
+                }
+                val active = tasks.getActive()
+                // A late alarm (inexact, or a snooze ending) for a task a later one has already replaced.
+                if (laterTaskDue(task, active)) {
+                    autoMiss(task, MissedReason.NextTaskDue)
+                    return
+                }
+                handOverFrom(task, active, now)
                 val due = task.copy(status = TaskStatus.Due, remindAt = null)
                 tasks.update(due)
                 show(due)
                 log(taskId, ReminderEventType.Fired)
                 scheduleRealert(taskId, settings.get().realertIntervalMin)
+                schedulePlanEnd(due)
             }
             TaskStatus.Due -> show(task)
             TaskStatus.Done, TaskStatus.Missed -> Unit
         }
     }
 
-    private suspend fun resolveLocked(taskId: Long, event: ReminderEventType, transform: (Task) -> Task) {
+    /**
+     * Hand over (spec: Missed rules): [next] is becoming due, so every unresolved task scheduled
+     * strictly earlier is marked Missed (NextTaskDue), snoozed ones included. Tasks due at the same
+     * time don't hand over to each other. A Scheduled task counts only once its time has passed
+     * (its alarm is merely late).
+     */
+    private suspend fun handOverFrom(next: Task, active: List<Task>, now: Instant) {
+        for (earlier in active) {
+            if (earlier.id == next.id || !earlier.scheduledAt.isBefore(next.scheduledAt)) continue
+            val unresolved = when (earlier.status) {
+                TaskStatus.Due, TaskStatus.Snoozed -> true
+                TaskStatus.Scheduled -> !earlier.scheduledAt.isAfter(now)
+                TaskStatus.Done, TaskStatus.Missed -> false
+            }
+            if (unresolved) autoMiss(earlier, MissedReason.NextTaskDue)
+        }
+    }
+
+    private fun laterTaskDue(task: Task, active: List<Task>): Boolean =
+        active.any { it.id != task.id && it.status == TaskStatus.Due && it.scheduledAt.isAfter(task.scheduledAt) }
+
+    private suspend fun autoMiss(task: Task, reason: MissedReason) {
+        tasks.update(task.copy(status = TaskStatus.Missed, missedReason = reason, remindAt = null))
+        cancelReminders(task.id)
+        log(task.id, ReminderEventType.AutoMissed)
+    }
+
+    /** Whether [task]'s plan window has ended. Tasks without a plan (debug) never plan-end. */
+    private suspend fun planEnded(task: Task, now: Instant): Boolean {
+        val end = task.planId?.let { plans.get(it) }?.endDate ?: return false
+        return !now.isBefore(end)
+    }
+
+    /** The alarm that marks the task Missed when its plan window ends, if it has a plan. */
+    private suspend fun schedulePlanEnd(task: Task) {
+        val end = task.planId?.let { plans.get(it) }?.endDate ?: return
+        scheduler.schedule(task.id, end, AlarmKind.PlanEnd)
+    }
+
+    /** Returns the resolved task, or null if there was nothing to resolve. */
+    private suspend fun resolveLocked(taskId: Long, event: ReminderEventType, transform: (Task) -> Task): Task? {
         val task = tasks.get(taskId)
         if (task == null) {
             // Done/Missed from a notification whose task no longer exists: still clear it.
             cancelReminders(taskId)
-            return
+            return null
         }
         if (!task.status.isActive) {
             // Already resolved, e.g. a leftover notification's button: just make sure it's cleared.
             cancelReminders(taskId)
-            return
+            return null
         }
-        tasks.update(transform(task))
+        val resolved = transform(task)
+        tasks.update(resolved)
         cancelReminders(taskId)
         log(taskId, event)
+        return resolved
     }
 
     private fun cancelReminders(taskId: Long) {
-        scheduler.cancel(taskId, AlarmKind.TaskDue)
-        scheduler.cancel(taskId, AlarmKind.Repost)
-        scheduler.cancel(taskId, AlarmKind.Realert)
+        AlarmKind.entries.forEach { scheduler.cancel(taskId, it) }
         notifier.cancel(taskId)
     }
 

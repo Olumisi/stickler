@@ -10,6 +10,8 @@
     <string name="reminder_action_done">Done</string>
     <string name="reminder_action_missed">Missed</string>
     <string name="reminder_action_snooze">Snooze</string>
+    <string name="undo_missed_title">Marked missed</string>
+    <string name="undo_missed_action">Undo</string>
 
     <!-- Stickler pane -->
     <string name="pane_due_now">Due now</string>
@@ -37,6 +39,10 @@
     <string name="status_snoozed">Snoozed</string>
     <string name="status_done">Done</string>
     <string name="status_missed">Missed</string>
+    <string name="status_missed_handed_over">Missed: next task came due</string>
+    <string name="status_missed_plan_ended">Missed: day ended</string>
+    <string name="status_done_late">Done late</string>
+    <string name="today_mark_done">Mark done</string>
 
     <!-- Task editor -->
     <string name="editor_new_title">New task</string>

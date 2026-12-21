@@ -1,6 +1,10 @@
 package com.isedalabs.stickler.core.reminder
 
 import com.isedalabs.stickler.core.data.Device
+import com.isedalabs.stickler.core.data.Plan
+import com.isedalabs.stickler.core.data.PlanRepository
+import com.isedalabs.stickler.core.data.dayWindow
+import java.time.LocalDate
 import com.isedalabs.stickler.core.data.ReminderEvent
 import com.isedalabs.stickler.core.data.ReminderEventLog
 import com.isedalabs.stickler.core.data.ReminderEventType
@@ -75,6 +79,21 @@ class FakeSettingsRepository(var settings: Settings = Settings()) : SettingsRepo
     override fun observe(): Flow<Settings> = flowOf(settings)
 }
 
+class FakePlanRepository : PlanRepository {
+    val plans = mutableMapOf<Long, Plan>()
+    private var nextId = 1L
+
+    override suspend fun getOrCreateDayPlan(date: LocalDate, zone: ZoneId): Long {
+        val window = dayWindow(date, zone)
+        plans.values.firstOrNull { it.startDate == window.start }?.let { return it.id }
+        val id = nextId++
+        plans[id] = Plan(id, date.toString(), window.start, window.end, window.start)
+        return id
+    }
+
+    override suspend fun get(id: Long): Plan? = plans[id]
+}
+
 class FakeEventLog : ReminderEventLog {
     val events = mutableListOf<ReminderEvent>()
 
@@ -125,6 +144,17 @@ class FakeNotifier : ReminderNotifier {
 
     override fun cancel(taskId: Long) {
         showing.remove(taskId)
+    }
+
+    /** Tasks whose "Marked missed · Undo" notification is showing. */
+    val undoShowing = mutableSetOf<Long>()
+
+    override fun showMissedUndo(task: Task) {
+        undoShowing += task.id
+    }
+
+    override fun cancelMissedUndo(taskId: Long) {
+        undoShowing -= taskId
     }
 
     /** Simulates the user swiping the notification away. */

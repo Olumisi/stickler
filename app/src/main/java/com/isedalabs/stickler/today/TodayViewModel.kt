@@ -8,6 +8,7 @@ import com.isedalabs.stickler.core.data.TaskRepository
 import com.isedalabs.stickler.core.data.canDelete
 import com.isedalabs.stickler.core.data.canEditTime
 import com.isedalabs.stickler.core.data.canEditTitle
+import com.isedalabs.stickler.core.data.canMarkDoneLate
 import com.isedalabs.stickler.core.data.dayWindow
 import com.isedalabs.stickler.core.reminder.ReminderEngine
 import com.isedalabs.stickler.reminder.PermissionChecker
@@ -158,6 +159,14 @@ class TodayViewModel @Inject constructor(
         viewModelScope.launch {
             apply((_editor.value ?: editor).afterDelete(engine.deleteTask(taskId)))
         }
+    }
+
+    /** Whether a Missed task can still be changed to Done (until local midnight of its day). */
+    fun canMarkDoneLate(task: Task): Boolean = task.canMarkDoneLate(clock.instant(), _day.value.zone)
+
+    /** A missed task was finished after all: record it as done late. */
+    fun markDoneLate(task: Task) {
+        viewModelScope.launch { engine.markDoneLate(task.id, _day.value.zone) }
     }
 
     private suspend fun apply(outcome: EditorOutcome) {

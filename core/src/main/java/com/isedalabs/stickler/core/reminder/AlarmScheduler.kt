@@ -19,6 +19,9 @@ enum class AlarmKind {
 
     /** The next re-alert while the task is Due (every `realertIntervalMin`). */
     Realert,
+
+    /** The end of the task's plan window: a still-unresolved task becomes Missed (PlanEnded). */
+    PlanEnd,
 }
 
 enum class ScheduleResult { Exact, Inexact }

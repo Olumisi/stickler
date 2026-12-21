@@ -5,6 +5,7 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import java.time.Instant
+import java.time.ZoneId
 
 /**
  * A planned task (spec: Data model). All times are UTC instants.
@@ -48,6 +49,15 @@ fun Task.canDelete(now: Instant): Boolean = canEditTime(now)
 
 /** Snoozes per task come from the app-wide setting [maxSnoozes] (default 2); no daily cap. */
 fun Task.canSnooze(maxSnoozes: Int): Boolean = snoozeCount < maxSnoozes
+
+/** Missed first, then changed to Done before local midnight (spec: Missed rules); keeps its missedReason. */
+val Task.isDoneLate: Boolean get() = status == TaskStatus.Done && missedReason != null
+
+/** A missed task can be changed to Done until the end of its local day (midnight in [zone]). */
+fun Task.doneLateDeadline(zone: ZoneId): Instant = dayWindow(scheduledAt.atZone(zone).toLocalDate(), zone).end
+
+fun Task.canMarkDoneLate(now: Instant, zone: ZoneId): Boolean =
+    status == TaskStatus.Missed && now.isBefore(doneLateDeadline(zone))
 
 enum class TaskStatus {
     Scheduled, Due, Snoozed, Done, Missed;
