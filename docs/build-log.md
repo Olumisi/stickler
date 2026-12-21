@@ -143,3 +143,15 @@ No re-test round: there were no Blockers or Majors.
   - On API 37: onboarding, then the practice reminder fired with the pane and service. Done cleared it. No Debug button, no crash. The no-watch warning was logged as expected.
   - On the Wear emulator: the minified watch app launched and the tile was added, with no app crash.
 - *Docs:* privacy policy, store listing, Data safety answers, Play declarations, closed-testing plan and Play Console checklist. Two Data safety points are marked "Misi to confirm": watch sync, and Android backup with `allowBackup`.
+
+**Test** (`docs/test-reports/phase-6.md`): **Pass with issues**, no Blocker or Major.
+- The R8 builds ran without crashes on API 37, API 31 and Wear OS. On API 37 that covered the reminder, pane, takeover, re-alerts, handover, Review and reboot.
+- Doc fixes:
+  - The privacy policy's internal notes moved into an HTML comment, and placeholders added for the developer name and contact.
+  - Checklist step 16 now uses the separate Wear OS track.
+  - The Data safety backup point also covers the template backup rules and the gap where restored tasks have no alarms until boot or app open.
+- Left open: one tile load timed out once on the emulator (worked on the next visit). The complication and paired sync need a person.
+
+**Handoff (Stage E closed, tag `phase-6-prep`)**
+- Done in the repo: everything in Stage E. Not done, by design: the keystore, the Play account, uploads.
+- Next: `docs/test-reports/MANUAL-TEST-PLAN.md`, then the run summary for Misi.

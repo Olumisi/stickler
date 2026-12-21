@@ -1,6 +1,15 @@
+<!--
+Publishing notes (not part of the policy; this comment doesn't render):
+- Fill in every [bracketed placeholder], then publish the text below at a public URL (for example
+  GitHub Pages) and paste that URL into the Play Console.
+- Keep it consistent with docs/release/data-safety.md.
+-->
+
 # Stickler privacy policy
 
-*Effective: [date of first release]. Draft for Misi's review; publish it at a public URL (for example a GitHub Pages page of this file) and paste that URL into the Play Console.*
+*Effective: [date of first release]*
+
+Stickler is published by [developer name, as shown on the Play listing].
 
 Stickler is a reminder app for Android phones and Wear OS watches. It keeps your planned task in front of you until you mark it Done or Missed.
 
@@ -49,4 +58,4 @@ If this policy changes, the new version will be posted at this address with a ne
 
 ## Contact
 
-[Contact email for Stickler support. Misi to fill in; use a support address, not a personal one.]
+[developer name], [support email address]

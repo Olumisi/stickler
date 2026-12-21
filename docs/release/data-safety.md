@@ -25,6 +25,8 @@ Google's definition of "collected" is data transmitted off the device. Stickler 
 - **Android backup:** the manifest has `allowBackup="true"`, so the database can go into the user's Google backup, which Android manages.
   - **Misi to confirm:** that Play's guidance still excludes Android backup from "collected".
   - The alternative is to set `allowBackup="false"` before release, in which case tasks aren't restored on a new phone.
+  - Whichever you choose, also replace the unedited template rules in `app/src/main/res/xml/backup_rules.xml` and `data_extraction_rules.xml`. Today they back up everything by default.
+  - Known gap if backup stays on: restored tasks have no alarms until the phone restarts or the app is opened, because rescheduling runs on boot and on app open.
 
 ## Security practices
 

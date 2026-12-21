@@ -60,7 +60,10 @@ Everything Misi needs to do, in order. The repo side (release build, docs) is do
 ## D. Closed test
 
 15. Go to Testing → Closed testing → create a track and add the testers' Google Group.
-16. Upload `app-release.aab`, and `wear-release.aab` to the same release so the Wear OS form factor gets it. Add release notes and roll out to closed testing.
+16. Upload `app-release.aab` to the phone closed-testing track. Play has separate tracks per form factor:
+    - Once Wear OS is added under form factors (step 14), use the release-track selector to pick the **Wear OS** closed-testing track and upload `wear-release.aab` there.
+    - Use the same tester list on both tracks.
+    - Add release notes and roll out both.
 17. Read the **pre-launch report** when it arrives and fix any crashes, raising `versionCode` for each new upload.
 18. Send testers the opt-in link and run the 14 days (`closed-testing-plan.md`).
 
