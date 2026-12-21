@@ -126,3 +126,20 @@ No re-test round: there were no Blockers or Majors.
 **Handoff (Stage D closed, tag `phase-5`)**
 - Needs a person: the 2-minute gate timed by a real user (they must reach the last step in about 60 s); the battery step on Samsung or Xiaomi; the lock-screen takeover on a real Android 14+ phone.
 - Resume at Stage E. The release docs are already drafted in `docs/release/`; build config is next.
+
+## Stage E: Phase 6 release prep (no Play Console)
+
+**Plan:** R8 and version codes in both apps; signing from a git-ignored `keystore.properties` (no keystore created); the six docs in `docs/release/`; gate `bundleRelease`.
+
+**Built**
+- *Release build:* R8 (`optimization.enable = true`) in `:app` and `:wear`.
+  - Versions: phone `versionCode 1`, watch `2` (odd/even, same application ID), both `1.0.0`.
+  - Signing: both read the same root `keystore.properties`; without it, release is unsigned.
+  - `-PsignReleaseWithDebugKey` signs a local test build with the debug key. It's opt-in and only for emulators.
+  - `.gitignore` now covers `keystore.properties`, `*.jks` and `*.keystore`. There's no keystore in the repo.
+- *Gate:* `./gradlew bundleRelease` succeeds and produces `app-release.aab` (4.1 MB) and `wear-release.aab` (3.3 MB), both unsigned.
+- *Merged release manifests:* no `INTERNET`, `USE_EXACT_ALARM` or `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`.
+- *R8 smoke:*
+  - On API 37: onboarding, then the practice reminder fired with the pane and service. Done cleared it. No Debug button, no crash. The no-watch warning was logged as expected.
+  - On the Wear emulator: the minified watch app launched and the tile was added, with no app crash.
+- *Docs:* privacy policy, store listing, Data safety answers, Play declarations, closed-testing plan and Play Console checklist. Two Data safety points are marked "Misi to confirm": watch sync, and Android backup with `allowBackup`.
