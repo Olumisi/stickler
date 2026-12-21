@@ -134,4 +134,36 @@
     <string name="settings_fullscreen_hint">Show a due task over the lock screen, like an alarm. Off by default.</string>
     <string name="settings_fullscreen_permission_needed">Android must allow full-screen notifications</string>
     <string name="settings_section_permissions">Permissions</string>
+
+    <!-- Onboarding (Phase 5) -->
+    <string name="onboarding_progress">Step %1$d of %2$d</string>
+    <string name="onboarding_allowed">Allowed</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_skip">Skip for now</string>
+    <string name="onboarding_back">Back</string>
+    <string name="onboarding_finish">Finish</string>
+    <string name="onboarding_skip_finish">Skip and finish</string>
+    <string name="onboarding_welcome_title">Stickler keeps your next task in front of you</string>
+    <string name="onboarding_welcome_body">Plan your day. At each task\'s time, Stickler shows it and keeps reminding you until you tap Done, or Missed if it isn\'t happening. If you don\'t answer, the reminders get louder. The next few steps give Stickler what it needs to do that.</string>
+    <string name="onboarding_notifications_title">Allow notifications</string>
+    <string name="onboarding_notifications_body">Every reminder is a notification, on the phone, the lock screen and your watch. Without it, Stickler can\'t show a due task at all.</string>
+    <string name="onboarding_allow_notifications">Allow notifications</string>
+    <string name="onboarding_exact_title">Remind you on time</string>
+    <string name="onboarding_exact_body">Android may delay reminders by several minutes unless Stickler can set exact alarms. Turn on \"Allow setting alarms and reminders\" for Stickler.</string>
+    <string name="onboarding_allow_exact">Open alarm settings</string>
+    <string name="onboarding_overlay_title">Show the task over other apps</string>
+    <string name="onboarding_overlay_body">Strongly recommended. With \"Display over other apps\", a due task appears as a small card on top of whatever you\'re using, so it\'s hard to ignore. You can shrink it to a bubble. Without it, you get the notification only. In the list that opens, choose Stickler and turn it on.</string>
+    <string name="onboarding_allow_overlay">Open \"Display over other apps\"</string>
+    <string name="onboarding_overlay_required">Stickler needs \"Display over other apps\" to continue.</string>
+    <string name="onboarding_fullscreen_title">Full-screen alerts (optional)</string>
+    <string name="onboarding_fullscreen_body">If you like, a due task can take over the lock screen like an alarm clock. Most people leave this off; you can change it any time in Settings.</string>
+    <string name="onboarding_turn_on_fullscreen">Turn on full-screen alerts</string>
+    <string name="onboarding_battery_title">Keep reminders running</string>
+    <string name="onboarding_battery_body">Your phone\'s battery saver can stop reminders while Stickler is in the background. In the list that opens, choose Stickler and set it to \"Don\'t optimise\" or \"Unrestricted\".</string>
+    <string name="onboarding_open_battery">Open battery settings</string>
+    <string name="onboarding_try_title">Try it now</string>
+    <string name="onboarding_try_body">Add a practice task due in one minute. When it appears, tap Done.</string>
+    <string name="onboarding_try_button">Remind me in 1 minute</string>
+    <string name="onboarding_try_scheduled">Practice task set for %1$s. Go back to what you were doing; Stickler will find you.</string>
+    <string name="onboarding_try_task">Practice task: tap Done</string>
 </resources>

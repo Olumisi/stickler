@@ -21,6 +21,9 @@ import com.isedalabs.stickler.debug.DebugViewModel
 import com.isedalabs.stickler.now.MissedUndoHost
 import com.isedalabs.stickler.now.NowScreen
 import com.isedalabs.stickler.now.NowViewModel
+import com.isedalabs.stickler.onboarding.OnboardingScreen
+import com.isedalabs.stickler.onboarding.OnboardingStore
+import com.isedalabs.stickler.onboarding.OnboardingViewModel
 import com.isedalabs.stickler.review.ReviewScreen
 import com.isedalabs.stickler.review.ReviewViewModel
 import com.isedalabs.stickler.settings.SettingsScreen
@@ -40,6 +43,7 @@ class MainActivity : ComponentActivity() {
     private val nowViewModel: NowViewModel by viewModels()
     private val reviewViewModel: ReviewViewModel by viewModels()
     private val settingsViewModel: SettingsViewModel by viewModels()
+    private val onboardingViewModel: OnboardingViewModel by viewModels()
 
     // The Phase 1 reminder debug screen stays reachable from Today for on-device testing.
     private val debugViewModel: DebugViewModel by viewModels()
@@ -63,8 +67,11 @@ class MainActivity : ComponentActivity() {
                 var showReview by rememberSaveable { mutableStateOf(false) }
                 var showSettings by rememberSaveable { mutableStateOf(false) }
                 val current = now
+                val onboarded by onboardingViewModel.done.collectAsState()
                 Box {
                     when {
+                        // First run (spec: Phase 5). It also covers requireOverlayPermission, whose step can't be skipped.
+                        !onboarded && !OnboardingStore.isDone(this@MainActivity) -> OnboardingScreen(onboardingViewModel)
                         // Only when requireOverlayPermission is switched on (v1: off).
                         !PanePolicy.appUsable(permissions.overlay) -> OverlayRequiredScreen()
                         // Spec: the Now screen is the app's home while a task is due.
@@ -108,6 +115,7 @@ class MainActivity : ComponentActivity() {
         todayViewModel.refresh()
         debugViewModel.refreshPermissions()
         settingsViewModel.refreshPermissions()
+        onboardingViewModel.refreshPermissions()
         // Bring the pane and the due notifications back if the pane's service was killed while a task
         // is due. The app is in the foreground, so starting the foreground service is allowed here.
         lifecycleScope.launch { engine.restoreSurfaces() }
