@@ -53,6 +53,10 @@ class PaneWindow(
     private var root: DragFrame? = null
     private var placed = false
 
+    /** The window's root view while it's added; for the instrumented smoke test. */
+    @get:androidx.annotation.VisibleForTesting
+    internal val rootView: android.view.View? get() = root
+
     /** Where the card's centre was when it shrank, so the bubble snaps to the edge nearer that point. */
     private var shrinkCentreX: Int? = null
     private var dragStartX = 0
@@ -66,7 +70,9 @@ class PaneWindow(
         if (root != null) return true
 
         val frame = DragFrame(context, dragListener)
-        frame.addView(ComposeView(context).apply { setContent { Content() } })
+        // Not named Content(): inside ComposeView.apply that would resolve to ComposeView.Content()
+        // and recurse until the stack overflows (Phase 2b test report, Blocker 1).
+        frame.addView(ComposeView(context).apply { setContent { PaneRoot() } })
         frame.setViewTreeLifecycleOwner(owner)
         frame.setViewTreeSavedStateRegistryOwner(owner)
         frame.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
@@ -98,7 +104,7 @@ class PaneWindow(
     }
 
     @androidx.compose.runtime.Composable
-    private fun Content() {
+    private fun PaneRoot() {
         val current = state ?: return
         SticklerTheme {
             PaneContent(
