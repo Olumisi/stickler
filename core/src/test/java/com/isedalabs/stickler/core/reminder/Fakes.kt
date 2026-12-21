@@ -137,11 +137,15 @@ class FakeNotifier : ReminderNotifier {
     /** Whether the most recent [show] was escalated. */
     var lastEscalated: Boolean? = null
 
-    override fun show(task: Task, canSnooze: Boolean, silent: Boolean, escalated: Boolean) {
+    /** Whether the most recent [show] asked for the full-screen takeover. */
+    var lastFullScreen: Boolean? = null
+
+    override fun show(task: Task, canSnooze: Boolean, silent: Boolean, escalated: Boolean, fullScreen: Boolean) {
         showing[task.id] = canSnooze
         showCount++
         lastSilent = silent
         lastEscalated = escalated
+        lastFullScreen = fullScreen
     }
 
     override fun cancel(taskId: Long) {

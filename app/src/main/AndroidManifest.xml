@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Android 16+ Live Update chip for the due task (a bonus surface; spec: Live Updates row). -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <!-- Opt-in full-screen takeover (spec: Reminder surfaces). User-granted from Android 14; Play declaration in docs/release. -->
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <!-- Stickler pane only (spec decision 2026-10-16): overlay window hosted by a specialUse foreground service. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -36,6 +38,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Full-screen takeover: opened only by the reminder's full-screen intent. -->
+        <activity
+            android:name=".takeover.TakeoverActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:turnScreenOn="true" />
 
         <receiver
             android:name=".reminder.ReminderReceiver"

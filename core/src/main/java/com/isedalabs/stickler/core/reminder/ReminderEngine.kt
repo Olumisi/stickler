@@ -415,7 +415,9 @@ class ReminderEngine @Inject constructor(
      */
     private suspend fun show(task: Task, silent: Boolean = false, escalated: Boolean = false, alert: Boolean = false) {
         val canSnooze = canSnooze(task)
-        notifier.show(task, canSnooze, silent, escalated)
+        // Takeover only on alerts (fire, re-alert, re-post), never on quiet updates; opt-in setting.
+        val fullScreen = !silent && settings.get().fullScreenEnabled
+        notifier.show(task, canSnooze, silent, escalated, fullScreen)
         if (silent) {
             watch.refresh()
         } else {

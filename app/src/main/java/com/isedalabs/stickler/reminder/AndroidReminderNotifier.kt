@@ -20,6 +20,7 @@ import com.isedalabs.stickler.R
 import com.isedalabs.stickler.core.data.Task
 import com.isedalabs.stickler.core.reminder.ReminderNotifier
 import com.isedalabs.stickler.core.reminder.ReminderPolicy
+import com.isedalabs.stickler.takeover.TakeoverActivity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -38,13 +39,13 @@ class AndroidReminderNotifier @Inject constructor(
 
     private val manager = NotificationManagerCompat.from(context)
 
-    override fun show(task: Task, canSnooze: Boolean, silent: Boolean, escalated: Boolean) {
+    override fun show(task: Task, canSnooze: Boolean, silent: Boolean, escalated: Boolean, fullScreen: Boolean) {
         if (!canPost()) {
             Log.w(TAG, "Notifications not allowed; task ${task.id} is due but can't be shown")
             return
         }
         try {
-            manager.notify(task.id.notificationId, build(task, canSnooze, silent, escalated))
+            manager.notify(task.id.notificationId, build(task, canSnooze, silent, escalated, fullScreen = fullScreen))
         } catch (e: SecurityException) {
             Log.w(TAG, "Notification permission revoked", e)
         }
@@ -66,6 +67,7 @@ class AndroidReminderNotifier @Inject constructor(
         silent: Boolean,
         escalated: Boolean = false,
         onlyAlertOnce: Boolean = false,
+        fullScreen: Boolean = false,
     ): Notification {
         val dueAt = task.scheduledAt.atZone(ZoneId.systemDefault()).format(TIME_FORMAT)
         // Escalated alerts use the urgent channel: its sound and long vibration come from the channel,
@@ -90,6 +92,11 @@ class AndroidReminderNotifier @Inject constructor(
             .addAction(0, context.getString(R.string.reminder_action_missed), action(ReminderIntents.ACTION_MISSED, task.id))
         if (canSnooze) {
             builder.addAction(0, context.getString(R.string.reminder_action_snooze), action(ReminderIntents.ACTION_SNOOZE, task.id))
+        }
+        if (fullScreen && canUseFullScreenIntent(context)) {
+            // Opt-in takeover over the lock screen. When the phone is in use the system shows a heads-up
+            // instead. Without the permission (14+, user-granted) the reminder stays a normal notification.
+            builder.setFullScreenIntent(takeoverIntent(task.id), true)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             // Android 16+: ask for a Live Update status-bar chip with a short task label. The system may
@@ -154,6 +161,13 @@ class AndroidReminderNotifier @Inject constructor(
         PendingIntent.FLAG_IMMUTABLE,
     )
 
+    private fun takeoverIntent(taskId: Long): PendingIntent = PendingIntent.getActivity(
+        context,
+        taskId.notificationId,
+        Intent(context, TakeoverActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     private val Long.notificationId: Int get() = toInt()
 
     companion object {
@@ -165,6 +179,17 @@ class AndroidReminderNotifier @Inject constructor(
         /** The status-bar chip has room for a few characters only; the system truncates beyond that. */
         private const val CHIP_TEXT_MAX = 12
         private val TIME_FORMAT = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+
+        /**
+         * Whether full-screen intents are allowed: user-granted from Android 14 (spec: Android version
+         * table, `canUseFullScreenIntent()` check); granted at install on 12–13.
+         */
+        fun canUseFullScreenIntent(context: Context): Boolean =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+            } else {
+                true
+            }
 
         /** Long vibration for escalated re-alerts: three 1-second pulses. */
         val URGENT_VIBRATION = longArrayOf(0, 1000, 400, 1000, 400, 1000)

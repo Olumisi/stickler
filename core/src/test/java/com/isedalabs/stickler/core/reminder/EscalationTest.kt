@@ -57,6 +57,33 @@ class EscalationTest {
 
     private val minutes5 = Duration.ofMinutes(5)
 
+    // --- Full-screen takeover (opt-in setting) ---
+
+    @Test
+    fun fullScreen_offByDefault_neverRequested() = test {
+        val id = dueTask()
+        assertEquals(false, notifier.lastFullScreen)
+        fireRealert(id)
+        assertEquals(false, notifier.lastFullScreen)
+    }
+
+    @Test
+    fun fullScreen_whenEnabled_requestedOnFireAndRealert_butNotOnQuietUpdates() = test {
+        settings.settings = Settings(fullScreenEnabled = true)
+        val id = dueTask()
+        assertEquals(true, notifier.lastFullScreen)
+
+        fireRealert(id)
+        assertEquals(true, notifier.lastFullScreen)
+
+        engine.editTask(id, "Renamed", repo.require(id).scheduledAt) // quiet title update
+        assertEquals(true, notifier.lastSilent)
+        assertEquals(false, notifier.lastFullScreen)
+
+        engine.restoreSurfaces() // app open: silent re-post
+        assertEquals(false, notifier.lastFullScreen)
+    }
+
     // --- Step 1 and 2: fire, then re-alert every realertIntervalMin ---
 
     @Test
