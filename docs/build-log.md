@@ -99,3 +99,10 @@ Environment notes (2026-12-21):
 - *Testable core.* `OnboardingSteps` (which steps to show, for SDK level, permission state, manufacturer and flags) in `:core` with unit tests.
 - *Full-screen takeover.* `USE_FULL_SCREEN_INTENT` in the manifest (Play declaration in Stage E). A `TakeoverActivity` shows over the lock screen (`setShowWhenLocked` and `setTurnScreenOn`), with Done, Missed and Snooze through the engine. The engine passes `fullScreen = settings.fullScreenEnabled` to the notifier on alerts only (never on silent re-posts). The notifier adds `setFullScreenIntent` only when `canUseFullScreenIntent()` is true (34+); on 12–13 the permission is granted at install. Unit tests cover the engine side.
 - *Settings screen.* Re-alert interval, escalate after, snooze minutes, snoozes per task, full-screen on/off. Values are clamped by `Settings.sanitized()`, and the screen also has the permission rows. The top bar gets a Settings entry. The debug screen stays debug-only.
+
+**Built**
+- Slice 1 `1cc1ae1`: `Onboarding` step rules in `:core` (7 tests). The engine requests full screen on alerts only, when the setting is on (2 tests). `TakeoverActivity` reuses the Now screen over the lock screen. `USE_FULL_SCREEN_INTENT` declared.
+- Slice 2 `a764dbc`: Settings screen (steppers over fixed choices, the full-screen switch, permission rows including battery) and `SystemSettings` helpers.
+- Slice 3 `7792da7`: onboarding flow, run once and stored in a preference; spec decision logged.
+- Smoke on API 37: a fresh install opens onboarding (6 steps on a Pixel, no battery step). Notifications, exact alarms and overlay were granted from the steps. "Remind me in 1 minute" fired on time with the pane and Live Update chip; Done cleared it; no crashes.
+- Found while smoke-testing: the overlay settings intent opens the whole app list on Android 11+, not Stickler's own page (platform behaviour). The step text now says to choose Stickler in the list.
