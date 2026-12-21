@@ -43,6 +43,35 @@
     <string name="status_missed_plan_ended">Missed: day ended</string>
     <string name="status_done_late">Done late</string>
     <string name="today_mark_done">Mark done</string>
+    <string name="today_review">Review</string>
+
+    <!-- Now screen -->
+    <string name="now_label">DUE NOW</string>
+    <string name="now_open_plan">Open today’s plan</string>
+    <string name="now_no_snoozes_left">No snoozes left for this task</string>
+
+    <!-- Review -->
+    <string name="review_title">Review</string>
+    <string name="review_back">Back</string>
+    <string name="review_previous_day">‹ Earlier</string>
+    <string name="review_next_day">Later ›</string>
+    <string name="review_empty">No tasks planned for this day.</string>
+    <string name="review_summary">Done %1$d · Done late %2$d · Missed %3$d · Snoozes %4$d</string>
+    <string name="review_missed_breakdown">Missed: %1$d marked by you, %2$d handed over, %3$d at day end</string>
+    <string name="review_missed_marked">Missed: marked by you</string>
+    <string name="review_open">Not finished yet</string>
+    <plurals name="review_snoozes">
+        <item quantity="one">snoozed %1$d time</item>
+        <item quantity="other">snoozed %1$d times</item>
+    </plurals>
+    <plurals name="review_roll">
+        <item quantity="one">Roll %1$d unfinished task to tomorrow</item>
+        <item quantity="other">Roll %1$d unfinished tasks to tomorrow</item>
+    </plurals>
+    <plurals name="review_rolled">
+        <item quantity="one">%1$d task added to tomorrow</item>
+        <item quantity="other">%1$d tasks added to tomorrow</item>
+    </plurals>
 
     <!-- Task editor -->
     <string name="editor_new_title">New task</string>

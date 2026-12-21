@@ -91,6 +91,13 @@ class AndroidReminderNotifier @Inject constructor(
         if (canSnooze) {
             builder.addAction(0, context.getString(R.string.reminder_action_snooze), action(ReminderIntents.ACTION_SNOOZE, task.id))
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            // Android 16+: ask for a Live Update status-bar chip with a short task label. The system may
+            // decline (it targets ongoing activities); it's a bonus surface, never the only one (spec).
+            // Needs the standard template (no custom style or colourising), which this notification uses.
+            builder.setRequestPromotedOngoing(true)
+                .setShortCriticalText(task.title.take(CHIP_TEXT_MAX))
+        }
         return builder.build()
     }
 
@@ -137,7 +144,11 @@ class AndroidReminderNotifier @Inject constructor(
     private fun openAppIntent(): PendingIntent = PendingIntent.getActivity(
         context,
         0,
-        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        // Opens the Now screen (spec: Android 17 note, activities open only from a notification tap).
+        // SINGLE_TOP: an open app gets onNewIntent rather than a new copy.
+        Intent(context, MainActivity::class.java).addFlags(
+            Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP,
+        ),
         PendingIntent.FLAG_IMMUTABLE,
     )
 
@@ -148,6 +159,9 @@ class AndroidReminderNotifier @Inject constructor(
         const val CHANNEL_ID = "reminders"
         const val URGENT_CHANNEL_ID = "reminders_urgent"
         private const val UNDO_TAG = "undo-missed"
+
+        /** The status-bar chip has room for a few characters only; the system truncates beyond that. */
+        private const val CHIP_TEXT_MAX = 12
         private val TIME_FORMAT = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
         /** Long vibration for escalated re-alerts: three 1-second pulses. */

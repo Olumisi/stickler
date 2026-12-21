@@ -106,7 +106,7 @@ fun PaneContent(
 }
 
 @Composable
-private fun dueSinceText(scheduledAt: Instant): String {
+internal fun dueSinceText(scheduledAt: Instant): String {
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) {
         while (true) {

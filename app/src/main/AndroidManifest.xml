@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Android 16+ Live Update chip for the due task (a bonus surface; spec: Live Updates row). -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <!-- Stickler pane only (spec decision 2026-10-16): overlay window hosted by a specialUse foreground service. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />

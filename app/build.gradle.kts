@@ -34,6 +34,8 @@ android {
     }
     buildFeatures {
         compose = true
+        // BuildConfig.DEBUG keeps the debug screen out of release builds.
+        buildConfig = true
     }
 }
 

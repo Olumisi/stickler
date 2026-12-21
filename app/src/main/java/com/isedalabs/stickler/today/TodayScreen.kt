@@ -51,7 +51,13 @@ private val TIME_FORMAT = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TodayScreen(viewModel: TodayViewModel, onOpenDebug: () -> Unit, modifier: Modifier = Modifier) {
+fun TodayScreen(
+    viewModel: TodayViewModel,
+    onOpenDebug: () -> Unit,
+    onOpenReview: () -> Unit,
+    modifier: Modifier = Modifier,
+    showDebug: Boolean = true,
+) {
     val day by viewModel.day.collectAsState()
     val tasks by viewModel.tasks.collectAsState()
     val permissions by viewModel.permissions.collectAsState()
@@ -94,7 +100,10 @@ fun TodayScreen(viewModel: TodayViewModel, onOpenDebug: () -> Unit, modifier: Mo
                         Text(day.date.format(DATE_FORMAT), style = MaterialTheme.typography.bodyMedium)
                     }
                 },
-                actions = { TextButton(onClick = onOpenDebug) { Text(stringResource(R.string.today_debug)) } },
+                actions = {
+                    TextButton(onClick = onOpenReview) { Text(stringResource(R.string.today_review)) }
+                    if (showDebug) TextButton(onClick = onOpenDebug) { Text(stringResource(R.string.today_debug)) }
+                },
             )
         },
         floatingActionButton = {

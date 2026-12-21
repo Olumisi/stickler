@@ -168,6 +168,33 @@ class ReminderEngine @Inject constructor(
         true
     }
 
+    /**
+     * Rolls missed tasks to tomorrow (spec: Review): each becomes a new Scheduled task in the plan for
+     * the day after its own local day, at the same local time. The missed original stays as it is,
+     * for the record. Skipped: tasks that aren't Missed, ones whose new time has already passed, and
+     * ones already rolled (the same title and time is already planned). Returns how many were added.
+     */
+    suspend fun rollToTomorrow(taskIds: List<Long>, zone: java.time.ZoneId): Int = mutex.withLock {
+        val now = clock.instant()
+        var added = 0
+        for (id in taskIds) {
+            val task = tasks.get(id) ?: continue
+            if (task.status != TaskStatus.Missed) continue
+            val target = task.scheduledAt.atZone(zone).plusDays(1)
+            val at = target.toInstant()
+            if (!at.isAfter(now)) continue
+            val planId = plans.getOrCreateDayPlan(target.toLocalDate(), zone)
+            val alreadyRolled = tasks.getActive().any { it.planId == planId && it.title == task.title && it.scheduledAt == at }
+            if (alreadyRolled) continue
+            val newId = tasks.insert(
+                Task(planId = planId, title = task.title, note = task.note, scheduledAt = at, durationMin = task.durationMin, remindAt = at),
+            )
+            scheduler.schedule(newId, at, AlarmKind.TaskDue)
+            added++
+        }
+        added
+    }
+
     /** The plan window ended: an unresolved task is marked Missed (PlanEnded). */
     suspend fun onPlanEnd(taskId: Long) = mutex.withLock {
         val task = tasks.get(taskId) ?: return@withLock
