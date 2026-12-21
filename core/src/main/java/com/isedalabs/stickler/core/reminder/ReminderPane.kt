@@ -8,5 +8,9 @@ import com.isedalabs.stickler.core.data.Task
  * is missing, and clears itself when the task stops being Due.
  */
 interface ReminderPane {
-    fun show(task: Task, canSnooze: Boolean)
+    /**
+     * [alert]: a re-alert; if the pane is shrunk to a bubble, expand it. [escalated]: the
+     * notification just posted used the escalated pattern, so the pane's service keeps that one.
+     */
+    fun show(task: Task, canSnooze: Boolean, alert: Boolean = false, escalated: Boolean = false)
 }

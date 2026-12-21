@@ -8,6 +8,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -35,13 +37,13 @@ class AndroidReminderNotifier @Inject constructor(
 
     private val manager = NotificationManagerCompat.from(context)
 
-    override fun show(task: Task, canSnooze: Boolean, silent: Boolean) {
+    override fun show(task: Task, canSnooze: Boolean, silent: Boolean, escalated: Boolean) {
         if (!canPost()) {
             Log.w(TAG, "Notifications not allowed; task ${task.id} is due but can't be shown")
             return
         }
         try {
-            manager.notify(task.id.notificationId, build(task, canSnooze, silent))
+            manager.notify(task.id.notificationId, build(task, canSnooze, silent, escalated))
         } catch (e: SecurityException) {
             Log.w(TAG, "Notification permission revoked", e)
         }
@@ -51,9 +53,23 @@ class AndroidReminderNotifier @Inject constructor(
      * The reminder notification for [task]. The pane's foreground service uses the same one, under
      * the same id, so there's never a second notification. Standard template only (Android 17 note).
      */
-    fun build(task: Task, canSnooze: Boolean, silent: Boolean): Notification {
+    /**
+     * [onlyAlertOnce]: for the pane's service, which re-posts the notification the engine has just
+     * posted. Android stops a notification's sound and vibration when it's updated by a *silent*
+     * version, so the service must use the same channel and only-alert-once instead of silent: the
+     * update then neither alerts again nor cuts the current alert short.
+     */
+    fun build(
+        task: Task,
+        canSnooze: Boolean,
+        silent: Boolean,
+        escalated: Boolean = false,
+        onlyAlertOnce: Boolean = false,
+    ): Notification {
         val dueAt = task.scheduledAt.atZone(ZoneId.systemDefault()).format(TIME_FORMAT)
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        // Escalated alerts use the urgent channel: its sound and long vibration come from the channel,
+        // which works from the background on Android 17 (app-started background audio doesn't).
+        val builder = NotificationCompat.Builder(context, if (escalated) URGENT_CHANNEL_ID else CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle(task.title)
             .setContentText(context.getString(R.string.reminder_due_at, dueAt))
@@ -65,6 +81,7 @@ class AndroidReminderNotifier @Inject constructor(
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setSilent(silent)
+            .setOnlyAlertOnce(onlyAlertOnce)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setContentIntent(openAppIntent())
             .setDeleteIntent(action(ReminderIntents.ACTION_DISMISSED, task.id))
@@ -103,7 +120,11 @@ class AndroidReminderNotifier @Inject constructor(
     companion object {
         private const val TAG = "ReminderNotifier"
         const val CHANNEL_ID = "reminders"
+        const val URGENT_CHANNEL_ID = "reminders_urgent"
         private val TIME_FORMAT = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+
+        /** Long vibration for escalated re-alerts: three 1-second pulses. */
+        val URGENT_VIBRATION = longArrayOf(0, 1000, 400, 1000, 400, 1000)
 
         fun createChannel(context: Context) {
             val channel = NotificationChannel(
@@ -114,7 +135,28 @@ class AndroidReminderNotifier @Inject constructor(
                 description = context.getString(R.string.channel_reminders_description)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
-            context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+            // Escalation (spec ladder step 3): sound plus long vibration, both from the channel. The sound
+            // uses the alarm stream so it's heard in silent mode; the user can change it in system settings.
+            val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val urgent = NotificationChannel(
+                URGENT_CHANNEL_ID,
+                context.getString(R.string.channel_urgent_name),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = context.getString(R.string.channel_urgent_description)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                enableVibration(true)
+                vibrationPattern = URGENT_VIBRATION
+                setSound(
+                    alarmSound,
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+            }
+            context.getSystemService(NotificationManager::class.java).createNotificationChannels(listOf(channel, urgent))
         }
     }
 }

@@ -27,7 +27,8 @@ class ReminderEngineTest {
     private val notifier = FakeNotifier()
     private val settings = FakeSettingsRepository()
     private val pane = FakePane()
-    private val engine = ReminderEngine(repo, scheduler, notifier, pane, settings, clock)
+    private val events = FakeEventLog()
+    private val engine = ReminderEngine(repo, scheduler, notifier, pane, settings, events, clock)
 
     private fun test(block: suspend () -> Unit) = runBlocking { block() }
 
@@ -557,7 +558,8 @@ class ReminderEngineTest {
 
         assertEquals(TaskStatus.Due, repo.require(1).status)
         assertTrue(1L in notifier.showing)
-        assertTrue(scheduler.pending.isEmpty())
+        // No TaskDue alarm left; only the first re-alert (Phase 3 escalation).
+        assertEquals(setOf(1L to AlarmKind.Realert), scheduler.pending.keys)
     }
 
     @Test

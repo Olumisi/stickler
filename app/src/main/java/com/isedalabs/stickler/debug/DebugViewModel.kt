@@ -2,6 +2,8 @@ package com.isedalabs.stickler.debug
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.isedalabs.stickler.core.data.Settings
+import com.isedalabs.stickler.core.data.SettingsRepository
 import com.isedalabs.stickler.core.data.Task
 import com.isedalabs.stickler.core.data.TaskRepository
 import com.isedalabs.stickler.core.reminder.ReminderEngine
@@ -23,8 +25,20 @@ import javax.inject.Inject
 class DebugViewModel @Inject constructor(
     private val engine: ReminderEngine,
     private val permissionChecker: PermissionChecker,
+    private val settingsRepository: SettingsRepository,
     tasks: TaskRepository,
 ) : ViewModel() {
+
+    val settings: StateFlow<Settings> = settingsRepository.observe()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Settings())
+
+    /**
+     * Debug preset: re-alert every [minutes] minutes (1 makes the escalation ladder testable in about
+     * 5 minutes). Only the interval changes; the other settings keep their values.
+     */
+    fun setRealertInterval(minutes: Int) {
+        viewModelScope.launch { settingsRepository.update { it.copy(realertIntervalMin = minutes) } }
+    }
 
     private val _permissions = MutableStateFlow(permissionChecker.read())
     val permissions: StateFlow<ReminderPermissions> = _permissions.asStateFlow()

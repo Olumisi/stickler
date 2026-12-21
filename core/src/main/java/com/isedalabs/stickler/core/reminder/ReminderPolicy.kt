@@ -2,8 +2,9 @@ package com.isedalabs.stickler.core.reminder
 
 import java.time.Duration
 
-/** Reminder timings (spec: Reminder behaviour design). Becomes user settings in Phase 3. */
+/** Fixed reminder timings (spec: Reminder behaviour design). The user-adjustable ones live in `Settings`. */
 object ReminderPolicy {
+    /** The default snooze length (`Settings.snoozeMin` default); the engine reads the setting. */
     val SNOOZE: Duration = Duration.ofMinutes(10)
     val REPOST_DELAY: Duration = Duration.ofSeconds(60)
 

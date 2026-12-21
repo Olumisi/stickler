@@ -23,11 +23,13 @@ class AndroidReminderPane @Inject constructor(
     private val notifier: AndroidReminderNotifier,
 ) : ReminderPane {
 
-    override fun show(task: Task, canSnooze: Boolean) {
+    override fun show(task: Task, canSnooze: Boolean, alert: Boolean, escalated: Boolean) {
         if (!Settings.canDrawOverlays(context)) return
         // Called from an exact alarm, boot, a notification action or the open app, which may all start
         // a foreground service. An inexact alarm on Android 15+ may not (spec: known limitation).
-        val intent = SticklerPaneService.intent(context, task.id, notifier.build(task, canSnooze, silent = true))
+        // The same notification the engine just posted, but only-alert-once (see AndroidReminderNotifier.build).
+        val notification = notifier.build(task, canSnooze, silent = false, escalated = escalated, onlyAlertOnce = true)
+        val intent = SticklerPaneService.intent(context, task.id, notification, alert)
         try {
             ContextCompat.startForegroundService(context, intent)
         } catch (e: ForegroundServiceStartNotAllowedException) {

@@ -1,7 +1,12 @@
 package com.isedalabs.stickler.core.reminder
 
+import com.isedalabs.stickler.core.data.Device
+import com.isedalabs.stickler.core.data.ReminderEvent
+import com.isedalabs.stickler.core.data.ReminderEventLog
+import com.isedalabs.stickler.core.data.ReminderEventType
 import com.isedalabs.stickler.core.data.Settings
 import com.isedalabs.stickler.core.data.SettingsRepository
+import kotlinx.coroutines.flow.flowOf
 import com.isedalabs.stickler.core.data.Task
 import com.isedalabs.stickler.core.data.TaskRepository
 import com.isedalabs.stickler.core.data.TimeWindow
@@ -62,6 +67,26 @@ class FakeTaskRepository : TaskRepository {
 
 class FakeSettingsRepository(var settings: Settings = Settings()) : SettingsRepository {
     override suspend fun get(): Settings = settings
+
+    override suspend fun update(transform: (Settings) -> Settings) {
+        settings = transform(settings).sanitized()
+    }
+
+    override fun observe(): Flow<Settings> = flowOf(settings)
+}
+
+class FakeEventLog : ReminderEventLog {
+    val events = mutableListOf<ReminderEvent>()
+
+    override suspend fun log(taskId: Long, type: ReminderEventType, at: Instant, device: Device) {
+        events += ReminderEvent(id = events.size + 1L, taskId = taskId, type = type, at = at, device = device)
+    }
+
+    override suspend fun forTask(taskId: Long): List<ReminderEvent> = events.filter { it.taskId == taskId }
+
+    override fun observeForTasksIn(window: TimeWindow): Flow<List<ReminderEvent>> = flowOf(events.toList())
+
+    fun types(taskId: Long): List<ReminderEventType> = events.filter { it.taskId == taskId }.map { it.type }
 }
 
 class FakeAlarmScheduler : AlarmScheduler {
@@ -88,10 +113,14 @@ class FakeNotifier : ReminderNotifier {
     /** Whether the most recent [show] was silent. */
     var lastSilent: Boolean? = null
 
-    override fun show(task: Task, canSnooze: Boolean, silent: Boolean) {
+    /** Whether the most recent [show] was escalated. */
+    var lastEscalated: Boolean? = null
+
+    override fun show(task: Task, canSnooze: Boolean, silent: Boolean, escalated: Boolean) {
         showing[task.id] = canSnooze
         showCount++
         lastSilent = silent
+        lastEscalated = escalated
     }
 
     override fun cancel(taskId: Long) {
@@ -108,8 +137,12 @@ class FakePane : ReminderPane {
     /** Every [show] call, in order: task id to canSnooze. */
     val shown = mutableListOf<Pair<Long, Boolean>>()
 
-    override fun show(task: Task, canSnooze: Boolean) {
+    /** Task ids of the [show] calls that were re-alerts (expand a bubble). */
+    val alerts = mutableListOf<Long>()
+
+    override fun show(task: Task, canSnooze: Boolean, alert: Boolean, escalated: Boolean) {
         shown += task.id to canSnooze
+        if (alert) alerts += task.id
     }
 }
 

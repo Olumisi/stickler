@@ -1,6 +1,8 @@
 package com.isedalabs.stickler.core.reminder
 
 import com.isedalabs.stickler.core.data.MissedReason
+import com.isedalabs.stickler.core.data.ReminderEventLog
+import com.isedalabs.stickler.core.data.ReminderEventType
 import com.isedalabs.stickler.core.data.SettingsRepository
 import com.isedalabs.stickler.core.data.Task
 import com.isedalabs.stickler.core.data.TaskRepository
@@ -9,6 +11,7 @@ import com.isedalabs.stickler.core.data.canDelete
 import com.isedalabs.stickler.core.data.canEditTime
 import com.isedalabs.stickler.core.data.canEditTitle
 import com.isedalabs.stickler.core.data.canSnooze
+import com.isedalabs.stickler.core.data.realertsSinceLastFire
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Clock
@@ -35,8 +38,10 @@ sealed interface EditResult {
 }
 
 /**
- * Owns every reminder state change. Handlers reload the task and ignore events that no longer
- * apply (e.g. a repost alarm for a task already marked Done), so stale intents are harmless.
+ * Owns every reminder state change (spec: Reminder behaviour design). Handlers reload the task and
+ * ignore events that no longer apply (e.g. a repost alarm for a task already marked Done), so stale
+ * intents are harmless. Every reminder action is written to the [events] log, which also drives
+ * escalation: the re-alerts since the task last fired decide whether the next one is escalated.
  *
  * Alarms and notification actions (receivers, on a background thread) and the UI can call in at
  * the same moment, so each public method holds [mutex] for its whole read-modify-write. The lock
@@ -49,6 +54,7 @@ class ReminderEngine @Inject constructor(
     private val notifier: ReminderNotifier,
     private val pane: ReminderPane,
     private val settings: SettingsRepository,
+    private val events: ReminderEventLog,
     private val clock: Clock,
 ) {
     private val mutex = Mutex()
@@ -106,22 +112,29 @@ class ReminderEngine @Inject constructor(
     suspend fun onTaskDue(taskId: Long) = mutex.withLock { taskDueLocked(taskId) }
 
     suspend fun onDone(taskId: Long) = mutex.withLock {
-        resolveLocked(taskId) { it.copy(status = TaskStatus.Done, completedAt = clock.instant(), remindAt = null) }
+        resolveLocked(taskId, ReminderEventType.Done) {
+            it.copy(status = TaskStatus.Done, completedAt = clock.instant(), remindAt = null)
+        }
     }
 
     suspend fun onMissed(taskId: Long) = mutex.withLock {
-        resolveLocked(taskId) { it.copy(status = TaskStatus.Missed, missedReason = MissedReason.UserMarked, remindAt = null) }
+        resolveLocked(taskId, ReminderEventType.MarkedMissed) {
+            it.copy(status = TaskStatus.Missed, missedReason = MissedReason.UserMarked, remindAt = null)
+        }
     }
 
     /** Returns false if the task isn't Due or has used all its snoozes. */
     suspend fun onSnooze(taskId: Long): Boolean = mutex.withLock {
         val task = tasks.get(taskId) ?: return@withLock false
-        if (task.status != TaskStatus.Due || !canSnooze(task)) return@withLock false
-        val until = clock.instant().plus(ReminderPolicy.SNOOZE)
+        val current = settings.get()
+        if (task.status != TaskStatus.Due || !task.canSnooze(current.maxSnoozes)) return@withLock false
+        val until = clock.instant().plus(Duration.ofMinutes(current.snoozeMin.toLong()))
         tasks.update(task.copy(status = TaskStatus.Snoozed, snoozeCount = task.snoozeCount + 1, remindAt = until))
         scheduler.cancel(taskId, AlarmKind.Repost)
+        scheduler.cancel(taskId, AlarmKind.Realert)
         notifier.cancel(taskId)
         scheduler.schedule(taskId, until, AlarmKind.TaskDue)
+        log(taskId, ReminderEventType.Snoozed)
         true
     }
 
@@ -130,11 +143,29 @@ class ReminderEngine @Inject constructor(
         val task = tasks.get(taskId) ?: return@withLock
         if (task.status != TaskStatus.Due) return@withLock
         scheduler.schedule(taskId, clock.instant().plus(ReminderPolicy.REPOST_DELAY), AlarmKind.Repost)
+        log(taskId, ReminderEventType.Dismissed)
     }
 
     suspend fun onRepost(taskId: Long) = mutex.withLock {
         val task = tasks.get(taskId) ?: return@withLock
-        if (task.status == TaskStatus.Due) show(task)
+        if (task.status != TaskStatus.Due) return@withLock
+        show(task)
+        log(taskId, ReminderEventType.Reposted)
+    }
+
+    /**
+     * The re-alert alarm: while the task is still Due, alert again on the notification and the pane
+     * (expanding a bubble), and schedule the next one. Once [Settings.escalateAfter] re-alerts have
+     * been ignored since the task last fired, each further one is Escalated: the stronger pattern.
+     */
+    suspend fun onRealert(taskId: Long) = mutex.withLock {
+        val task = tasks.get(taskId) ?: return@withLock
+        if (task.status != TaskStatus.Due) return@withLock
+        val current = settings.get()
+        val escalated = events.forTask(taskId).realertsSinceLastFire() >= current.escalateAfter
+        show(task, escalated = escalated, alert = true)
+        log(taskId, if (escalated) ReminderEventType.Escalated else ReminderEventType.Realerted)
+        scheduleRealert(taskId, current.realertIntervalMin)
     }
 
     /**
@@ -159,7 +190,11 @@ class ReminderEngine @Inject constructor(
                     val at = task.remindAt ?: task.scheduledAt
                     if (at.isAfter(now)) scheduler.schedule(task.id, at, AlarmKind.TaskDue) else taskDueLocked(task.id)
                 }
-                TaskStatus.Due -> show(task)
+                TaskStatus.Due -> {
+                    show(task)
+                    // Alarms don't survive a reboot; carry on re-alerting from now.
+                    scheduleRealert(task.id, settings.get().realertIntervalMin)
+                }
                 TaskStatus.Done, TaskStatus.Missed -> Unit
             }
         }
@@ -172,13 +207,15 @@ class ReminderEngine @Inject constructor(
                 val due = task.copy(status = TaskStatus.Due, remindAt = null)
                 tasks.update(due)
                 show(due)
+                log(taskId, ReminderEventType.Fired)
+                scheduleRealert(taskId, settings.get().realertIntervalMin)
             }
             TaskStatus.Due -> show(task)
             TaskStatus.Done, TaskStatus.Missed -> Unit
         }
     }
 
-    private suspend fun resolveLocked(taskId: Long, transform: (Task) -> Task) {
+    private suspend fun resolveLocked(taskId: Long, event: ReminderEventType, transform: (Task) -> Task) {
         val task = tasks.get(taskId)
         if (task == null) {
             // Done/Missed from a notification whose task no longer exists: still clear it.
@@ -192,13 +229,21 @@ class ReminderEngine @Inject constructor(
         }
         tasks.update(transform(task))
         cancelReminders(taskId)
+        log(taskId, event)
     }
 
     private fun cancelReminders(taskId: Long) {
         scheduler.cancel(taskId, AlarmKind.TaskDue)
         scheduler.cancel(taskId, AlarmKind.Repost)
+        scheduler.cancel(taskId, AlarmKind.Realert)
         notifier.cancel(taskId)
     }
+
+    private fun scheduleRealert(taskId: Long, intervalMin: Int) {
+        scheduler.schedule(taskId, clock.instant().plus(Duration.ofMinutes(intervalMin.toLong())), AlarmKind.Realert)
+    }
+
+    private suspend fun log(taskId: Long, type: ReminderEventType) = events.log(taskId, type, clock.instant())
 
     /** Snoozes per task come from the app-wide setting (default 2). */
     private suspend fun canSnooze(task: Task) = task.canSnooze(settings.get().maxSnoozes)
@@ -208,9 +253,9 @@ class ReminderEngine @Inject constructor(
      * is missing or the phone is locked, and the pane's foreground service reuses it. A silent update
      * (title fix) doesn't need the pane: it follows the database on its own.
      */
-    private suspend fun show(task: Task, silent: Boolean = false) {
+    private suspend fun show(task: Task, silent: Boolean = false, escalated: Boolean = false, alert: Boolean = false) {
         val canSnooze = canSnooze(task)
-        notifier.show(task, canSnooze, silent)
-        if (!silent) pane.show(task, canSnooze)
+        notifier.show(task, canSnooze, silent, escalated)
+        if (!silent) pane.show(task, canSnooze, alert, escalated)
     }
 }

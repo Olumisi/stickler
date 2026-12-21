@@ -91,6 +91,11 @@ class PaneWindow(
         }
     }
 
+    /** Opens a shrunk pane back to full size (a re-alert). */
+    fun expand() {
+        bubble = false
+    }
+
     fun remove() {
         root?.let {
             try {

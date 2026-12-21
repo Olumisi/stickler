@@ -4,10 +4,12 @@
     <!-- Reminder notification -->
     <string name="channel_reminders_name">Task reminders</string>
     <string name="channel_reminders_description">Stays on screen from the task time until you mark it Done or Missed</string>
+    <string name="channel_urgent_name">Ignored reminders</string>
+    <string name="channel_urgent_description">Louder reminder with a long vibration after several ignored nudges</string>
     <string name="reminder_due_at">Due at %1$s</string>
     <string name="reminder_action_done">Done</string>
     <string name="reminder_action_missed">Missed</string>
-    <string name="reminder_action_snooze">Snooze 10 min</string>
+    <string name="reminder_action_snooze">Snooze</string>
 
     <!-- Stickler pane -->
     <string name="pane_due_now">Due now</string>
@@ -67,5 +69,7 @@
     <string name="debug_scheduled_at">Test task #%1$d fires at %2$s</string>
     <string name="debug_scheduled_inexact_note">Exact alarms are off: it may be late</string>
     <string name="debug_tasks_header">Stored tasks</string>
+    <string name="debug_realert_header">Re-alert every %1$d min, escalate after %2$d</string>
+    <string name="debug_realert_preset">Re-alert %1$d min</string>
     <string name="debug_task_detail">Due %1$s · next alarm %2$s · snoozes %3$d</string>
 </resources>

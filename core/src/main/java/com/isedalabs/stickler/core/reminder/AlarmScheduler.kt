@@ -16,6 +16,9 @@ enum class AlarmKind {
 
     /** Re-post after the user swiped the notification away. */
     Repost,
+
+    /** The next re-alert while the task is Due (every `realertIntervalMin`). */
+    Realert,
 }
 
 enum class ScheduleResult { Exact, Inexact }

@@ -35,6 +35,9 @@ abstract class DatabaseModule {
     @Binds
     abstract fun bindSettingsRepository(impl: RoomSettingsRepository): SettingsRepository
 
+    @Binds
+    abstract fun bindReminderEventLog(impl: com.isedalabs.stickler.core.data.RoomReminderEventLog): com.isedalabs.stickler.core.data.ReminderEventLog
+
     companion object {
         @Provides
         @Singleton

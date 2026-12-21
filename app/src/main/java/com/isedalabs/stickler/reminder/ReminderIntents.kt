@@ -9,6 +9,7 @@ import androidx.core.net.toUri
 object ReminderIntents {
     const val ACTION_TASK_DUE = "com.isedalabs.stickler.action.TASK_DUE"
     const val ACTION_REPOST = "com.isedalabs.stickler.action.REPOST"
+    const val ACTION_REALERT = "com.isedalabs.stickler.action.REALERT"
     const val ACTION_DONE = "com.isedalabs.stickler.action.DONE"
     const val ACTION_MISSED = "com.isedalabs.stickler.action.MISSED"
     const val ACTION_SNOOZE = "com.isedalabs.stickler.action.SNOOZE"

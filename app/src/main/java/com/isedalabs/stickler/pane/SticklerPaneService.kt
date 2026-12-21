@@ -52,15 +52,21 @@ class SticklerPaneService : Service() {
     private var foregroundId: Long? = null
     private var foregroundNotification: Notification? = null
 
+    /** The newest notification the engine sent for each due task (via [intent]). */
+    private val latest = mutableMapOf<Long, Notification>()
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val taskId = intent?.getLongExtra(EXTRA_TASK_ID, -1L)?.takeIf { it >= 0 }
         val notification = intent?.let { IntentCompat.getParcelableExtra(it, EXTRA_NOTIFICATION, Notification::class.java) }
+        // The engine's newest notification for that task (normal or escalated, only-alert-once); reusing
+        // it keeps a re-promotion from cutting the alert that was just posted short.
+        if (taskId != null && notification != null) latest[taskId] = notification
         // A startForegroundService() must be answered with startForeground() straight away; keep the
         // current foreground task if there is one; the database decides which task the pane shows.
         val fgId = foregroundId
-        val fgNotification = foregroundNotification
+        val fgNotification = fgId?.let { latest[it] } ?: foregroundNotification
         val restarted = fgId == null && (taskId == null || notification == null)
         val promoted = when {
             fgId != null && fgNotification != null -> promote(fgId, fgNotification)
@@ -73,6 +79,8 @@ class SticklerPaneService : Service() {
             stop()
             return START_NOT_STICKY
         }
+        // A re-alert: if the pane is shrunk to a bubble, open it again (spec: escalation on the pane).
+        if (intent?.getBooleanExtra(EXTRA_ALERT, false) == true) window?.expand()
         if (observing == null) {
             // The emission is only a trigger: render() reads the Due tasks afresh, so a stale emission
             // can't stop the service just after a new task became due.
@@ -102,7 +110,15 @@ class SticklerPaneService : Service() {
             stopAndClean()
             return
         }
+        latest.keys.retainAll(due.map { it.id }.toSet())
         val canSnooze = current.canSnooze(settings.get().maxSnoozes)
+        // A title fix since the engine's last alert: don't let a later re-promotion bring the old title back.
+        for (task in due) {
+            val cached = latest[task.id] ?: continue
+            if (cached.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString() != task.title) {
+                latest[task.id] = notifier.build(task, task.canSnooze(settings.get().maxSnoozes), silent = false, onlyAlertOnce = true)
+            }
+        }
         val pane = window ?: PaneWindow(this, ::sendAction).also { window = it }
         if (!pane.show(PaneState(current, canSnooze, moreDue = due.size - 1))) {
             stopAndClean()
@@ -111,7 +127,10 @@ class SticklerPaneService : Service() {
         val previous = foregroundId
         // The service's notification is always the pane task's own (spec: Stickler pane rules).
         if (previous != current.id) {
-            if (!promote(current.id, notifier.build(current, canSnooze, silent = true))) {
+            // Usually the engine has just posted this task's alert: re-post it only-alert-once, never
+            // silent, so the alert isn't cut short (see AndroidReminderNotifier.build).
+            val forCurrent = latest[current.id] ?: notifier.build(current, canSnooze, silent = false, onlyAlertOnce = true)
+            if (!promote(current.id, forCurrent)) {
                 stopAndClean()
                 return
             }
@@ -198,10 +217,12 @@ class SticklerPaneService : Service() {
         private const val TAG = "PaneService"
         private const val EXTRA_TASK_ID = "taskId"
         private const val EXTRA_NOTIFICATION = "notification"
+        private const val EXTRA_ALERT = "alert"
 
-        fun intent(context: Context, taskId: Long, notification: Notification): Intent =
+        fun intent(context: Context, taskId: Long, notification: Notification, alert: Boolean = false): Intent =
             Intent(context, SticklerPaneService::class.java)
                 .putExtra(EXTRA_TASK_ID, taskId)
                 .putExtra(EXTRA_NOTIFICATION, notification)
+                .putExtra(EXTRA_ALERT, alert)
     }
 }

@@ -35,6 +35,7 @@ fun DebugScreen(viewModel: DebugViewModel, modifier: Modifier = Modifier) {
     val permissions by viewModel.permissions.collectAsState()
     val tasks by viewModel.tasks.collectAsState()
     val lastScheduled by viewModel.lastScheduled.collectAsState()
+    val settings by viewModel.settings.collectAsState()
 
     Scaffold(modifier = modifier.fillMaxSize()) { padding ->
         Column(
@@ -58,6 +59,18 @@ fun DebugScreen(viewModel: DebugViewModel, modifier: Modifier = Modifier) {
                 }
             }
             lastScheduled?.let { LastScheduled(it) }
+
+            Text(
+                stringResource(R.string.debug_realert_header, settings.realertIntervalMin, settings.escalateAfter),
+                style = MaterialTheme.typography.titleMedium,
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 5).forEach { minutes ->
+                    Button(onClick = { viewModel.setRealertInterval(minutes) }, modifier = Modifier.weight(1f)) {
+                        Text(stringResource(R.string.debug_realert_preset, minutes))
+                    }
+                }
+            }
 
             HorizontalDivider()
             Text(stringResource(R.string.debug_tasks_header), style = MaterialTheme.typography.titleMedium)
