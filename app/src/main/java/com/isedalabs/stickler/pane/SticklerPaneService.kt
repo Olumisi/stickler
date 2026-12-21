@@ -157,25 +157,29 @@ class SticklerPaneService : Service() {
     }
 
     /**
-     * [stop], then clear the old foreground notification if its task is no longer Due. The engine's
-     * cancel couldn't remove it while it belonged to the service. Checked before stopping, because
+     * [stop], removing the old foreground notification with the service if its task is no longer
+     * Due. The engine's cancel was ignored while the notification belonged to the service, and a
+     * cancel right after a detach can race the detach and be refused too (Phase 2b re-test,
+     * Blocker 1), so the system removes it as part of stopping. Checked before stopping, because
      * stopping cancels this coroutine.
      */
     private suspend fun stopAndClean() {
         val previous = foregroundId
         val previousDue = previous != null && tasks.get(previous)?.status == TaskStatus.Due
-        stop()
-        if (previous != null && !previousDue) notifier.cancel(previous)
+        stop(removeNotification = previous != null && !previousDue)
     }
 
     /**
-     * Removes the pane and stops. The foreground notification is detached, never removed with the
-     * service, so a due task always keeps its notification (the fallback must keep working).
+     * Removes the pane and stops. The foreground notification is detached unless [removeNotification],
+     * so a due task always keeps its notification (the fallback must keep working).
      */
-    private fun stop() {
+    private fun stop(removeNotification: Boolean = false) {
         window?.remove()
         window = null
-        if (foregroundId != null) ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_DETACH)
+        if (foregroundId != null) {
+            val mode = if (removeNotification) ServiceCompat.STOP_FOREGROUND_REMOVE else ServiceCompat.STOP_FOREGROUND_DETACH
+            ServiceCompat.stopForeground(this, mode)
+        }
         foregroundId = null
         foregroundNotification = null
         stopSelf()

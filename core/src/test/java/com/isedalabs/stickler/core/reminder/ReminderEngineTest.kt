@@ -703,6 +703,34 @@ class ReminderEngineTest {
     }
 
     @Test
+    fun doneOrMissed_onAlreadyResolvedTask_stillClearsLeftoverNotification() = test {
+        val done = dueTask()
+        val missed = dueTask()
+        engine.onDone(done)
+        engine.onMissed(missed)
+        // A notification left behind (e.g. by the pane's service stopping) is still showing.
+        notifier.show(repo.require(done), canSnooze = true)
+        notifier.show(repo.require(missed), canSnooze = true)
+
+        engine.onDone(done)
+        engine.onMissed(missed)
+
+        assertTrue(notifier.showing.isEmpty())
+        assertEquals(TaskStatus.Done, repo.require(done).status)
+        assertEquals(TaskStatus.Missed, repo.require(missed).status)
+    }
+
+    @Test
+    fun missedThenDone_doesNotChangeAResolvedTask() = test {
+        val id = dueTask()
+        engine.onMissed(id)
+
+        engine.onDone(id)
+
+        assertEquals(TaskStatus.Missed, repo.require(id).status)
+    }
+
+    @Test
     fun restoreSurfaces_withNothingDue_doesNothing() = test {
         engine.createTestTask()
 

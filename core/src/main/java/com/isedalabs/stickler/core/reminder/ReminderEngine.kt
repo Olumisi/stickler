@@ -185,7 +185,11 @@ class ReminderEngine @Inject constructor(
             cancelReminders(taskId)
             return
         }
-        if (!task.status.isActive) return
+        if (!task.status.isActive) {
+            // Already resolved, e.g. a leftover notification's button: just make sure it's cleared.
+            cancelReminders(taskId)
+            return
+        }
         tasks.update(transform(task))
         cancelReminders(taskId)
     }
