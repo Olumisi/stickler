@@ -176,7 +176,10 @@ class FakePane : ReminderPane {
     /** Task ids of the [show] calls that were re-alerts (expand a bubble). */
     val alerts = mutableListOf<Long>()
 
-    override fun show(task: Task, canSnooze: Boolean, alert: Boolean, escalated: Boolean) {
+    var lastFullScreen: Boolean? = null
+
+    override fun show(task: Task, canSnooze: Boolean, alert: Boolean, escalated: Boolean, fullScreen: Boolean) {
+        lastFullScreen = fullScreen
         shown += task.id to canSnooze
         if (alert) alerts += task.id
     }

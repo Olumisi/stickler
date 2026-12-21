@@ -118,9 +118,12 @@ fun OnboardingScreen(viewModel: OnboardingViewModel) {
                     }
                     OnboardingStep.FullScreen -> if (!granted) {
                         Button(onClick = {
-                            viewModel.setFullScreen(true)
-                            if (!permissions.fullScreen) SystemSettings.openFullScreen(context)
-                        }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.onboarding_turn_on_fullscreen)) }
+                            // Android 14+ without the permission: send the user to allow it first, and turn
+                            // the setting on only once it's allowed (a second tap after coming back).
+                            if (permissions.fullScreen) viewModel.setFullScreen(true) else SystemSettings.openFullScreen(context)
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text(stringResource(if (permissions.fullScreen) R.string.onboarding_turn_on_fullscreen else R.string.onboarding_allow_fullscreen))
+                        }
                     }
                     OnboardingStep.Battery -> if (!granted) {
                         Button(onClick = { SystemSettings.openBattery(context) }, modifier = Modifier.fillMaxWidth()) {

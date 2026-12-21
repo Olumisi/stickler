@@ -106,3 +106,23 @@ Environment notes (2026-12-21):
 - Slice 3 `7792da7`: onboarding flow, run once and stored in a preference; spec decision logged.
 - Smoke on API 37: a fresh install opens onboarding (6 steps on a Pixel, no battery step). Notifications, exact alarms and overlay were granted from the steps. "Remind me in 1 minute" fired on time with the pane and Live Update chip; Done cleared it; no crashes.
 - Found while smoke-testing: the overlay settings intent opens the whole app list on Android 11+, not Stickler's own page (platform behaviour). The step text now says to choose Stickler in the list.
+
+**Test** (`docs/test-reports/phase-5.md`): **Pass with issues**, no Blocker or Major. The gate (fresh install to firing reminder) took 114 s in a scripted run on API 37. API 31 also passes. Fixed Minors:
+- 1: the pane service's copy of the notification now keeps the full-screen intent (`ReminderPane.show(fullScreen)`, with a test). Checked on API 37: the live notification has `fullscreenIntent`, the takeover showed over the lock screen, and Done cleared it.
+- 2: Today no longer pops the notification prompt right after the user skipped it.
+- 4: the full-screen step turns the setting on only once Android allows it.
+- 6: the battery row shows only on makers that need it.
+- 7: the battery step says to switch the list to all apps.
+- 8, partly: the debug view model is no longer created in release builds.
+
+Known issues:
+- 3: onboarding restarts at step 1 if the process dies mid-flow.
+- 5: a still-due task re-alerted after boot, an app update or exact-alarm grant launches the takeover. Pending Misi: should an app update do that?
+- 8, remaining: debug classes ship in the release build until R8 (Stage E).
+- 9: the takeover closes before its in-app Undo bar shows; Undo stays on the notification.
+
+No re-test round: there were no Blockers or Majors.
+
+**Handoff (Stage D closed, tag `phase-5`)**
+- Needs a person: the 2-minute gate timed by a real user (they must reach the last step in about 60 s); the battery step on Samsung or Xiaomi; the lock-screen takeover on a real Android 14+ phone.
+- Resume at Stage E. The release docs are already drafted in `docs/release/`; build config is next.

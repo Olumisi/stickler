@@ -29,7 +29,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import android.os.Build
 import com.isedalabs.stickler.R
+import com.isedalabs.stickler.core.onboarding.Onboarding
 import com.isedalabs.stickler.ui.SystemSettings
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -114,7 +116,10 @@ fun SettingsScreen(viewModel: SettingsViewModel, onBack: () -> Unit) {
             PermissionRow(stringResource(R.string.perm_notifications), permissions.notifications) { SystemSettings.openNotifications(context) }
             PermissionRow(stringResource(R.string.perm_exact_alarms), permissions.exactAlarms) { SystemSettings.openExactAlarms(context) }
             PermissionRow(stringResource(R.string.perm_overlay), permissions.overlay) { SystemSettings.openOverlay(context) }
-            PermissionRow(stringResource(R.string.perm_battery), permissions.batteryUnrestricted) { SystemSettings.openBattery(context) }
+            // Same rule as onboarding: only on makers known to stop background alarms.
+            if (Onboarding.needsBatteryStep(Build.MANUFACTURER, ignored = false)) {
+                PermissionRow(stringResource(R.string.perm_battery), permissions.batteryUnrestricted) { SystemSettings.openBattery(context) }
+            }
         }
     }
 }

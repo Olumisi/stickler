@@ -72,9 +72,11 @@ class EscalationTest {
         settings.settings = Settings(fullScreenEnabled = true)
         val id = dueTask()
         assertEquals(true, notifier.lastFullScreen)
+        assertEquals(true, pane.lastFullScreen) // the pane service's copy keeps the full-screen intent
 
         fireRealert(id)
         assertEquals(true, notifier.lastFullScreen)
+        assertEquals(true, pane.lastFullScreen)
 
         engine.editTask(id, "Renamed", repo.require(id).scheduledAt) // quiet title update
         assertEquals(true, notifier.lastSilent)

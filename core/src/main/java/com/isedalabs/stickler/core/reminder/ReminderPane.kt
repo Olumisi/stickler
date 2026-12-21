@@ -11,6 +11,7 @@ interface ReminderPane {
     /**
      * [alert]: a re-alert; if the pane is shrunk to a bubble, expand it. [escalated]: the
      * notification just posted used the escalated pattern, so the pane's service keeps that one.
+     * [fullScreen]: it also carried the full-screen intent; the service's copy must keep it too.
      */
-    fun show(task: Task, canSnooze: Boolean, alert: Boolean = false, escalated: Boolean = false)
+    fun show(task: Task, canSnooze: Boolean, alert: Boolean = false, escalated: Boolean = false, fullScreen: Boolean = false)
 }

@@ -158,8 +158,9 @@
     <string name="onboarding_fullscreen_title">Full-screen alerts (optional)</string>
     <string name="onboarding_fullscreen_body">If you like, a due task can take over the lock screen like an alarm clock. Most people leave this off; you can change it any time in Settings.</string>
     <string name="onboarding_turn_on_fullscreen">Turn on full-screen alerts</string>
+    <string name="onboarding_allow_fullscreen">Allow full-screen notifications first</string>
     <string name="onboarding_battery_title">Keep reminders running</string>
-    <string name="onboarding_battery_body">Your phone\'s battery saver can stop reminders while Stickler is in the background. In the list that opens, choose Stickler and set it to \"Don\'t optimise\" or \"Unrestricted\".</string>
+    <string name="onboarding_battery_body">Your phone\'s battery saver can stop reminders while Stickler is in the background. In the list that opens, switch it to show all apps if Stickler isn\'t listed, choose Stickler and set it to \"Don\'t optimise\" or \"Unrestricted\".</string>
     <string name="onboarding_open_battery">Open battery settings</string>
     <string name="onboarding_try_title">Try it now</string>
     <string name="onboarding_try_body">Add a practice task due in one minute. When it appears, tap Done.</string>

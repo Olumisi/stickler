@@ -421,7 +421,7 @@ class ReminderEngine @Inject constructor(
         if (silent) {
             watch.refresh()
         } else {
-            pane.show(task, canSnooze, alert, escalated)
+            pane.show(task, canSnooze, alert, escalated, fullScreen)
             // Spec ladder: the watch vibrates at the task time and on each re-alert.
             watch.alert(task, escalated)
         }

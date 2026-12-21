@@ -61,7 +61,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             SticklerTheme {
-                val permissions by debugViewModel.permissions.collectAsState()
+                val permissions by settingsViewModel.permissions.collectAsState()
                 val now by nowViewModel.state.collectAsState()
                 var showDebug by rememberSaveable { mutableStateOf(false) }
                 var showReview by rememberSaveable { mutableStateOf(false) }
@@ -113,7 +113,8 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // The date, time zone and permissions can all change while the app is in the background.
         todayViewModel.refresh()
-        debugViewModel.refreshPermissions()
+        // The debug view model is created only in debug builds (viewModels() is lazy).
+        if (BuildConfig.DEBUG) debugViewModel.refreshPermissions()
         settingsViewModel.refreshPermissions()
         onboardingViewModel.refreshPermissions()
         // Bring the pane and the due notifications back if the pane's service was killed while a task
