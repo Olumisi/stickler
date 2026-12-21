@@ -6,6 +6,8 @@ import android.content.Intent
 import android.widget.Toast
 import com.isedalabs.stickler.core.sync.WatchAction
 import com.isedalabs.stickler.wear.R
+import com.isedalabs.stickler.wear.surfaces.WatchSurfaces
+import com.isedalabs.stickler.wear.sync.CurrentTaskStore
 import com.isedalabs.stickler.wear.sync.PhoneActions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +44,14 @@ object WatchActions {
     suspend fun perform(context: Context, action: WatchAction): Boolean {
         val sent = PhoneActions.send(context, action)
         if (sent) {
-            WatchReminder.clear(context)
+            // The phone may already have published the next due task while we waited for the send:
+            // clear only if the watch still shows the task we acted on.
+            val shown = CurrentTaskStore.state.value
+            if (shown == null || shown.taskId == action.taskId) {
+                CurrentTaskStore.set(null)
+                WatchReminder.clear(context)
+                WatchSurfaces.requestUpdate(context)
+            }
         } else {
             Toast.makeText(context, R.string.watch_phone_unreachable, Toast.LENGTH_LONG).show()
         }

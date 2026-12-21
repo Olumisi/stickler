@@ -252,8 +252,9 @@ class ReminderEngine @Inject constructor(
         if (task.status != TaskStatus.Due) return@withLock
         val current = settings.get()
         val escalated = events.forTask(taskId).realertsSinceLastFire() >= current.escalateAfter
-        show(task, escalated = escalated, alert = true)
+        // Logged before showing: the watch takes its alert time from this event.
         log(taskId, if (escalated) ReminderEventType.Escalated else ReminderEventType.Realerted)
+        show(task, escalated = escalated, alert = true)
         scheduleRealert(taskId, current.realertIntervalMin)
     }
 
@@ -316,8 +317,8 @@ class ReminderEngine @Inject constructor(
                 handOverFrom(task, active, now)
                 val due = task.copy(status = TaskStatus.Due, remindAt = null)
                 tasks.update(due)
+                log(taskId, ReminderEventType.Fired) // before show: see onRealert
                 show(due)
-                log(taskId, ReminderEventType.Fired)
                 scheduleRealert(taskId, settings.get().realertIntervalMin)
                 schedulePlanEnd(due)
             }

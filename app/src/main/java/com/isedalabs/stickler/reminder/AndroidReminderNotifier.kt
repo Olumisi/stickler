@@ -117,6 +117,8 @@ class AndroidReminderNotifier @Inject constructor(
             .setAutoCancel(true)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setTimeoutAfter(ReminderPolicy.UNDO_WINDOW.toMillis())
+            // Phone only (spec decision, Phase 4): not bridged to the watch.
+            .setLocalOnly(true)
             .addAction(0, context.getString(R.string.undo_missed_action), action(ReminderIntents.ACTION_UNDO_MISSED, task.id))
             .build()
         try {

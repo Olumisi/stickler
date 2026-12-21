@@ -1,0 +1,104 @@
+# Phase 4 test report: watch (Data Layer sync, Done on watch, ongoing activity, tile)
+
+Tested 2026-12-21 at `9315426` (diff `phase-3..HEAD`, commits `8d3d43b`, `3ab6a87`, `9315426`). Emulators, one at a time: `Pixel_10a` (API 37) for the phone, then `Wear_OS_Small_Round` (reports API 37) for the watch. No phone–watch pairing and no Google account, as instructed. The phone used the debug presets: test task at +1 min, "Re-alert 1 min". The app was closed with HOME + `am kill`.
+
+## 1. Verdict
+
+**Pass with issues.** Everything that can be checked without pairing works: the build, 159 unit tests, 13 instrumented tests, the phone reminder with and without the pane (no crash when no watch is reachable), and the watch app's install, permission prompt, "Nothing due" card, tile and services. The gate itself (Done on watch clears the phone within seconds) is **Manual needed**. One Major: the phone forgets which alert the watch last saw when its process dies, so the watch vibrates again on a quiet update.
+
+## 2. Automated checks
+
+| Command | Result |
+| --- | --- |
+| `./gradlew assembleDebug` | Pass |
+| `./gradlew test` (forced re-run with `--rerun` on all three `testDebugUnitTest` tasks) | Pass. **159 tests**, 0 failures, 0 skipped: `:core` 139 (incl. `WatchSyncTest` 13), `:app` 16, `:wear` 4 (incl. `SimpleFutureTest` 3). Phase 3 had 142 |
+| `./gradlew lint` | Pass (no errors). `:wear` has 2 warnings, both `WearRecents` (`CurrentTaskComplicationService.kt:31`, `WatchReminder.kt:63`). `:app` warnings are versions, unused resources and style; `GradleDependency` now also flags the new watch libraries (`libs.versions.toml:22-26`). `:core` has none |
+| `./gradlew :app:connectedAndroidTest :core:connectedAndroidTest` (Pixel_10a) | Pass. 13/13 (app 2, core 11) |
+
+## 3. Gate checklist
+
+| Gate item | How tested | Result | Evidence |
+| --- | --- | --- | --- |
+| **Gate: Done on watch clears the phone within seconds** | Needs a paired phone and watch | **Manual needed** | Code path reviewed: watch `PhoneActions.send` → `/stickler/action` message → phone `WatchMessageService` → `WatchActionHandler` → `engine.onDone(id, Device.Watch)` → `cancelReminders` → phone notification and pane cleared, data item deleted. Engine side covered by `doneFromWatch_resolvesEverywhere_andLogsDeviceWatch` |
+| Sync codec: round trip; malformed, other version, garbage rejected | Unit tests | Pass | `WatchSyncTest`: `state_roundTrips`, `decode_rejectsMissingFieldsAndOtherVersions`, `decodeAction_rejectsGarbage`, `malformedMessage_isIgnored` |
+| Watch Done/Missed log device = Watch; Missed offers Undo on the phone; stale action harmless | Unit tests | Pass | `doneFromWatch_…`, `missedFromWatch_marksMissed_logsDeviceWatch_andOffersUndoOnThePhone`, `staleWatchAction_forResolvedTask_isHarmless` |
+| Engine calls the watch on every alert and every clear or quiet change | Code review plus unit tests | Pass | `ReminderEngine.kt:415-425` (alert on fire, re-alert, escalation, repost; refresh on silent update). `cancelReminders` (`:394-398`) refreshes for Done, Missed, auto-Missed, plan end and delete. Snooze `:225`, Undo `:158`, app open `:269`. Tests `watchAlerts_onFireAndEveryRealert_withEscalation`, `watchRefreshes_…` |
+| Phone: urgent put, delete when nothing due | Code review | Pass | `DataLayerReminderWatch.kt:85-88` delete, `:104` `setUrgent()` |
+| Phone: never vibrates the watch twice for the same alert | Code review | **Fail (Major M1)** | The last alert is kept only in memory (`DataLayerReminderWatch.kt:53-54`) |
+| Phone regression: test task fires with the app closed, pane shown, Done clears it | Pixel_10a, overlay allowed | Pass | `phase-4-phone-pane-fired.png`. Notification `id=1 flags=ONGOING_EVENT|ONLY_ALERT_ONCE|NO_CLEAR|FOREGROUND_SERVICE|PROMOTED_ONGOING`. After pane Done: no Stickler notifications, no pending Stickler alarms, task `Done` (`phase-4-phone-after-done.png`) |
+| Phone regression: notification fallback with the overlay denied | `appops … SYSTEM_ALERT_WINDOW deny`, 1-min task, app killed | Pass | Notification `id=2 flags=ONGOING_EVENT|PROMOTED_ONGOING` (no service) with Done, Missed and Snooze. It re-alerted after 60 s. Done from the shade cleared it (`phase-4-phone-notification-fallback.png`) |
+| No crash from the Data Layer with no watch or companion app | logcat on Pixel_10a | Pass | 0 `FATAL EXCEPTION`. Each sync logs `W WatchSync: Couldn't sync with the watch … ApiException: 17: API_UNAVAILABLE` (`MISSING_COMPANION_APP`), which is caught |
+| Watch: install and launch | `:wear:installDebug`, `monkey` | Pass | `MainActivity` resumed |
+| Watch: notification permission request appears | First launch | Pass | `phase-4-watch-permission-prompt.png`. After Allow: `POST_NOTIFICATIONS: granted=true` |
+| Watch: card shows "Nothing due" | Screenshot plus UI dump | Pass | `phase-4-watch-card-nothing-due.png` ("Stickler", "Nothing due") |
+| Watch: channels vibrate only | `dumpsys notification` | Pass | `watch_reminders`: importance 4, `mSound=null`, vibration `[0,400]`. `watch_reminders_urgent`: `mSound=null`, `[0,1000,400,1000,400,1000]` |
+| Watch: tile can be added and renders | `DEBUG_SURFACE add-tile`, `DEBUG_SYSUI show-tile` | Pass | `Index=[0]`. `phase-4-watch-tile-nothing-due.png`. Tapping the tile started `MainActivity` (logcat `START … wear.presentation.MainActivity` from sysui). It also rendered after `am kill` (`phase-4-watch-tile-cold.png`, possibly cached) |
+| Watch: complication provider listed | `dumpsys package` | Pass | `CurrentTaskComplicationService` with `ACTION_COMPLICATION_UPDATE_REQUEST`, permission `BIND_COMPLICATION_PROVIDER`. Tile service has `BIND_TILE_PROVIDER`. `PhoneDataService` is registered for `DATA_CHANGED` |
+| Watch: complication renders on a watch face | `DEBUG_SURFACE set-complication` | Manual needed | Failed: "Watch face package is not installed" (emulator default face is declarative) |
+| Watch: no crashes | `logcat -b crash` | Pass | Only `android.hardware.uwb-service` (emulator system HAL) aborts. Nothing from the app |
+| Watch: due card, ongoing notification and activity, vibration, tile with Done, Missed, phone unreachable path | Need data from a paired phone | Manual needed | Code reviewed, see Findings |
+
+## 4. Findings
+
+### Blocker
+None.
+
+### Major
+
+**M1. After the phone's process dies, a quiet update vibrates the watch again.** `app/src/main/java/com/isedalabs/stickler/watch/DataLayerReminderWatch.kt:53-54, 92-99`, with `wear/.../sync/PhoneDataService.kt:49-54`.
+- `lastAlert` and `lastEscalated` live only in memory. The watch decides whether to vibrate from the key `taskId@alertAt`.
+- Android often kills the phone process between alarms. After that, any quiet `refresh()` republishes the task with `alertAt = scheduledAt`. Quiet refreshes come from opening the app (`restoreSurfaces`), Undo, a silent title edit, or snoozing or resolving another task.
+- `alertAt = scheduledAt` never matches the key of the last real alert (that one was `clock.instant()` at alert time). So the watch treats it as a new alert and vibrates. `escalated` also falls back to false.
+- In practice, opening Stickler on the phone while a task is due can buzz the watch.
+- Spec (decision 2026-12-21, and the ReminderWatch contract): the watch vibrates on each fire and re-alert, and quiet changes don't vibrate.
+- Suggested fix: derive `alertAt` and `escalated` from the event log (the last Fired, Realerted, Escalated or Reposted event since the task last fired), or persist them. Add a unit test that covers a new process.
+
+### Minor
+
+1. **After the watch reboots or the app updates, the watch reminder is lost until the next phone change.** `wear/src/main/AndroidManifest.xml` has no `BOOT_COMPLETED` or `MY_PACKAGE_REPLACED` receiver. Notifications don't survive a reboot, and the data item hasn't changed, so `PhoneDataService` isn't called. The ongoing notification and ongoing activity come back only at the next re-alert (default 5 min). The card and tile still work, because they read the Data Layer cache.
+2. **A race can clear the next task's notification on the watch.** `WatchActionReceiver.kt:42-50` (`WatchActions.perform`) and `MainActivity.kt:80`. After a successful send, the watch clears its single notification (id 1) and `MainActivity` sets the store to null. If the phone's update for the next due task (`moreDue > 0`, same-time tasks) arrives first, those calls wipe the new task's notification and card. The phone republishes identical data, so no new `onDataChanged` arrives; it comes back at the next re-alert. The same happens if the message reaches the phone node but the phone app fails to handle it (`sendMessage` success means delivered, not applied).
+3. **A swipe re-post on the phone, and Undo after a watch Missed, vibrate the watch.** `ReminderEngine.kt:241` → `show()` → `watch.alert`. Undo: `DataLayerReminderWatch.kt:86` clears `lastAlert`, so the restored task gets a new key. The spec decision names only fire and re-alert. Confirm with Misi, or make repost and Undo quiet.
+4. **A re-alert for a due task that isn't the current one doesn't vibrate the watch.** `DataLayerReminderWatch.kt:98-99` (same-time tasks, where each re-alerts separately). This is probably acceptable; note it in the spec.
+5. **The publisher's alert/quiet logic and the watch's `isNewAlert` dedupe have no tests.** `WatchSyncTest` covers the codec and the engine's calls to a fake only. The rule that decides watch vibrations lives in `:app` and `:wear`, where it isn't covered. CLAUDE.md requires reminder behaviour to be unit-tested.
+6. **The phone logs noisily with no watch.** `DataLayerReminderWatch.kt:63` logs a full `ApiException 17` stack trace at W on every engine call when the Wear OS app isn't installed (seen on Pixel_10a). Harmless. Consider checking API availability once.
+7. **The phone's Undo notification may be bridged to the watch.** `AndroidReminderNotifier.kt:110-120` builds the "Marked missed · Undo" notification without `setOngoing` or `setLocalOnly(true)`. Wear OS may bridge it, which puts an Undo on the watch, against the decision "Undo is offered on the phone". Check manually (step 7 below).
+8. **Tile Done can block for up to 20 s.** `CurrentTaskTileService.kt:39-49`: `onTileRequest` waits up to 10 s for capability plus 10 s per node send, and the tile host may time out first. A quicker optimistic render would be safer.
+9. **Lint `WearRecents` (×2).** The open-app intents use `FLAG_ACTIVITY_NEW_TASK` without the Wear recents pattern. `GradleDependency` reports newer versions of the new watch libraries.
+
+### Reviewed and found correct
+- No `USE_EXACT_ALARM`, and no new permissions on the phone (merged manifest checked).
+- Phone notification posting is unchanged. Watch calls are queued on their own IO coroutine and errors are caught, so the fallback can't be broken by the Data Layer (confirmed on device).
+- `WatchMessageService` is exported for `MESSAGE_RECEIVED` with `pathPrefix=/stickler/action`. `runBlocking` runs on the listener's background thread.
+- The watch checks `POST_NOTIFICATIONS` before notifying (`WatchReminder.kt:56`), catches `SecurityException`, and re-applies the state when permission is granted later.
+- Watch notification actions use explicit, immutable PendingIntents with per-task data URIs, and the receiver isn't exported.
+- The phone-unreachable path keeps the reminder and shows a toast (`WatchActions.perform`).
+- Capability resources (`stickler_phone`, `stickler_watch`) use `tools:keep`. Times cross the link as UTC epoch millis and are formatted in the local zone only for display.
+
+## 5. Manual tests for Misi
+
+Setup for paired emulators (Android Studio Device Manager → "Pair Wearable"; needs the Wear OS app and a Google account on the phone emulator), or for a real phone and watch:
+- Install with `./gradlew :app:installDebug` on the phone and `./gradlew :wear:installDebug` on the watch. Use the same debug build on both, so the signing keys match.
+- On the phone, grant notifications, exact alarms and "Display over other apps". On the watch, open Stickler once and tap Allow.
+- On the phone: Debug → "Re-alert 1 min".
+
+1. **Gate: Done on watch.** On the phone, Debug → "1 min", then HOME. Wait for the fire.
+   - Expected on the watch within ~2 s: one short vibration, an ongoing notification "Test task / Due now" with Done and Missed, and the ongoing-activity icon on the watch face.
+   - Tap Done on the watch notification. Expected within ~5 s: the phone notification and pane are gone, and Today shows the task Done. The watch notification is gone, and the card and tile show "Nothing due".
+2. **Done from the card and from the tile.** Repeat step 1, but tap Done in the watch app, then (with a new task) on the tile. Same expected result.
+3. **Missed on the watch.** Repeat step 1 and tap Missed on the watch. Expected: the phone clears and shows "Marked missed · Undo" for 10 s. Tap Undo on the phone. The task comes back on the phone and the watch.
+4. **Re-alerts and escalation.** Leave a task due for 5 min. Expected: the watch vibrates once a minute; from the 4th re-alert, a long triple vibration; never any sound.
+5. **M1 check.** With a task due, run `adb shell am kill com.isedalabs.stickler` on the phone (app in background), then open Stickler on the phone. Expected per spec: no watch vibration. A vibration confirms M1.
+6. **Phone unreachable.** With a task due, turn on airplane mode or Bluetooth off on the watch (on emulators, disconnect the pairing). Tap Done on the watch. Expected: the toast "Couldn't reach your phone…", and the reminder stays. Reconnect and tap Done again: it clears on both.
+7. **Bridging.** In steps 1-3, check that no second (bridged) Stickler notification appears on the watch, especially the phone's "Marked missed · Undo".
+8. **"+N more due".** On the phone, add two quick-add tasks for the same minute. Expected: the watch shows the later one with "+1 more due". Done on the watch then shows the other.
+9. **Watch reboot.** With a task due, reboot the watch. Expected per spec: the ongoing reminder is back soon after boot. Today it returns only at the next re-alert (Minor 1).
+10. **Complication.** Long-press the watch face → Edit → Complications → "Stickler task". Expected: "Clear" when nothing is due, and the task title when one is due. It updates within seconds of a change, and a tap opens the app.
+11. **Notification permission denied on the watch.** Clear the watch app's data, open it and tap Don't allow. Fire a task. Expected: no watch notification, but the card and tile still show the task, and the phone works normally.
+12. **Real watch only.** Vibration strength, and whether the ongoing activity shows on the face and in recents (Samsung One UI Watch may differ).
+
+## 6. Notes
+- `docs/build-log.md` has uncommitted changes (+20 lines) that I didn't make, presumably the builder's Stage C handoff in progress. The log on disk at test start had no Stage C handoff note.
+- The Wear emulator image reports API 37, so the watch wasn't tested on Wear OS 4 (API 33), the minimum.
+- `am kill` on the phone didn't always end the process (the same pid was seen afterwards), so the process-death path in M1 was found by code review, not reproduced.
+- Both emulators were shut down at the end. The phone emulator has re-alert at 1 min, and its overlay permission is set back to allow.
+- Screenshots: `docs/test-reports/screens/phase-4-phone-pane-fired.png`, `phase-4-phone-after-done.png`, `phase-4-phone-notification-fallback.png`, `phase-4-watch-permission-prompt.png`, `phase-4-watch-card-nothing-due.png`, `phase-4-watch-tile-nothing-due.png`, `phase-4-watch-tile-cold.png`.

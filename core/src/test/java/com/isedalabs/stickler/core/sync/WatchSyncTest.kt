@@ -146,6 +146,81 @@ class WatchSyncTest {
         assertEquals(1, events.events.count { it.type == ReminderEventType.Done })
     }
 
+    // --- When the watch vibrates: the alert time comes from the event log (stateFor) ---
+
+    private suspend fun watchState(id: Long) = WatchSync.stateFor(repo.require(id), 1, events.forTask(id))
+
+    @Test
+    fun stateFor_alertTimeIsTheFire_andStaysPutForQuietChanges() = runBlocking {
+        val id = dueTask()
+        val fired = watchState(id)
+        assertEquals(clock.now, fired.alertAt)
+
+        // Quiet changes, as after the phone app was killed and reopened: same alert, no vibration.
+        clock.advance(java.time.Duration.ofMinutes(1))
+        engine.restoreSurfaces()
+        engine.editTask(id, "Renamed", repo.require(id).scheduledAt)
+        engine.onDismissed(id)
+        clock.advance(ReminderPolicy.REPOST_DELAY)
+        engine.onRepost(id)
+
+        val after = watchState(id)
+        assertEquals(fired.alertAt, after.alertAt)
+        assertEquals("Renamed", after.title)
+    }
+
+    @Test
+    fun stateFor_eachRealertIsANewAlert_andEscalationIsFlagged() = runBlocking {
+        settings.settings = Settings(escalateAfter = 1)
+        val id = dueTask()
+        val fired = watchState(id).alertAt
+
+        clock.now = scheduler.pending.getValue(id to AlarmKind.Realert)
+        engine.onRealert(id)
+        val realert = watchState(id)
+        clock.now = scheduler.pending.getValue(id to AlarmKind.Realert)
+        engine.onRealert(id)
+        val escalated = watchState(id)
+
+        assertTrue(realert.alertAt > fired)
+        assertFalse(realert.escalated)
+        assertTrue(escalated.alertAt > realert.alertAt)
+        assertTrue(escalated.escalated)
+    }
+
+    @Test
+    fun stateFor_undoAfterMissedOnTheWatch_doesNotVibrateAgain() = runBlocking {
+        val id = dueTask()
+        val fired = watchState(id).alertAt
+
+        engine.onMissed(id, Device.Watch)
+        assertTrue(engine.undoMissed(id))
+
+        assertEquals(fired, watchState(id).alertAt)
+    }
+
+    @Test
+    fun stateFor_endOfSnoozeIsANewFire() = runBlocking {
+        val id = dueTask()
+        val fired = watchState(id).alertAt
+
+        engine.onSnooze(id)
+        clock.now = scheduler.pending.getValue(id to AlarmKind.TaskDue)
+        engine.onTaskDue(id)
+
+        assertTrue(watchState(id).alertAt > fired)
+    }
+
+    @Test
+    fun stateFor_withoutEvents_usesTheTaskTime_andCountsOthersDue() = runBlocking {
+        val id = engine.createTestTask().taskId
+        val state = WatchSync.stateFor(repo.require(id), 3, emptyList())
+
+        assertEquals(repo.require(id).scheduledAt, state.alertAt)
+        assertEquals(2, state.moreDue)
+        assertFalse(state.escalated)
+    }
+
     // --- What the engine tells the watch ---
 
     @Test

@@ -1,5 +1,8 @@
 package com.isedalabs.stickler.core.sync
 
+import com.isedalabs.stickler.core.data.ReminderEvent
+import com.isedalabs.stickler.core.data.ReminderEventType
+import com.isedalabs.stickler.core.data.Task
 import java.time.Instant
 
 /**
@@ -48,6 +51,29 @@ object WatchSync {
             escalated = values[KEY_ESCALATED] as? Boolean ?: false,
         )
     }
+
+    /**
+     * What the watch shows for [current], the task the pane shows, out of [dueCount] due tasks.
+     * The alert time is the task's latest Fired, Realerted or Escalated event, read from the event
+     * log, so it survives the phone app being killed: a quiet update (app open, title edit, Undo, a
+     * swipe re-post) sends the same alert time and the watch doesn't vibrate again (spec ladder:
+     * vibrate at the task time and on each re-alert).
+     */
+    fun stateFor(current: Task, dueCount: Int, events: List<ReminderEvent>): WatchTaskState {
+        val lastAlert = events
+            .filter { it.taskId == current.id && it.type in ALERT_EVENTS }
+            .maxByOrNull { it.at }
+        return WatchTaskState(
+            taskId = current.id,
+            title = current.title,
+            scheduledAt = current.scheduledAt,
+            moreDue = (dueCount - 1).coerceAtLeast(0),
+            alertAt = lastAlert?.at ?: current.scheduledAt,
+            escalated = lastAlert?.type == ReminderEventType.Escalated,
+        )
+    }
+
+    private val ALERT_EVENTS = setOf(ReminderEventType.Fired, ReminderEventType.Realerted, ReminderEventType.Escalated)
 
     fun encodeAction(action: WatchAction): ByteArray = when (action) {
         is WatchAction.Done -> "done:${action.taskId}"

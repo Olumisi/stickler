@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
                 onAction = { action ->
                     sending = true
                     scope.launch {
-                        if (WatchActions.perform(context.applicationContext, action)) CurrentTaskStore.set(null)
+                        WatchActions.perform(context.applicationContext, action)
                         sending = false
                     }
                 },

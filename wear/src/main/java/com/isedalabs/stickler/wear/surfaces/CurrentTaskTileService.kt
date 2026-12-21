@@ -43,7 +43,9 @@ class CurrentTaskTileService : TileService() {
                 var state = CurrentTaskStore.state.value ?: CurrentTaskStore.load(this@CurrentTaskTileService)
                 val clicked = request.currentState.lastClickableId
                 if (state != null && clicked == doneId(state.taskId)) {
-                    if (WatchActions.perform(applicationContext, WatchAction.Done(state.taskId))) state = null
+                    if (WatchActions.perform(applicationContext, WatchAction.Done(state.taskId))) {
+                        state = CurrentTaskStore.state.value // null, or the next task if the phone already sent it
+                    }
                 }
                 future.set(tile(state))
             } catch (e: Exception) {

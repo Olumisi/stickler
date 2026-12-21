@@ -61,3 +61,33 @@ Environment notes (2026-12-21):
 - *Testable core.* `WatchSync` codec (state ⇄ key/value map, action ⇄ string) and `WatchActionHandler` (action → engine) live in `:core` with unit tests; no paired device needed.
 - *Watch UI.* Compose for Wear: a card with the title, due-since, Done and Missed; a "Nothing due" state. Tile (protolayout): title plus a Done button that opens the app. Complication: SHORT_TEXT with the task title.
 - *Dependencies (approved 2026-12-21):* play-services-wearable, wear tiles + protolayout, watchface complications-data-source, wear-ongoing. `Tasks.await` (from play-services) is used on a background dispatcher instead of adding kotlinx-coroutines-play-services.
+
+**Built**
+- Slice 1 `8d3d43b`: `WatchSync` codec, `WatchActionHandler`, the `ReminderWatch` hook in the engine (alert on fire/re-alert/repost, refresh on every clear or quiet change), and `WatchSyncTest` (13 tests). Phone side: `DataLayerReminderWatch` (urgent put, or delete when nothing is due; serial queue that re-reads the database) and `WatchMessageService`.
+- Slice 2 `3ab6a87`: the watch app. `PhoneDataService` vibrates only for a new `alertAt` (remembered across restarts). `WatchReminder` is an ongoing notification plus `OngoingActivity`, with vibration-only channels. Card, tile (Done as a load action) and SHORT_TEXT complication. `concurrent-futures` isn't on the compile classpath, so a small `SimpleFuture` (with tests) is used instead of adding a dependency.
+- The tile's Done goes straight to the phone, not "opens the app" as first planned: the tile re-requests with the clicked id.
+- Spec decision logged `9315426`. Pairing needs two emulators, the Wear OS companion app and a Google account, so the end-to-end gate is "Manual needed".
+
+**Test round 1** (`docs/test-reports/phase-4.md`): Pass with issues, 1 Major, 9 Minors. Fixes:
+- M1: the phone kept the watch's last alert time in memory, so after the app was killed a quiet update made the watch vibrate again. Now `WatchSync.stateFor` takes the alert time from the event log (latest Fired/Realerted/Escalated), and the engine logs before it shows. Tests cover quiet changes, re-alerts, escalation, Undo and snooze end.
+- This also fixes Minor 3: swipe re-posts and Undo no longer vibrate the watch.
+- Minor 1: a boot/update receiver on the watch restores the reminder quietly from the cached item.
+- Minor 2: after a watch action, the watch clears only if it still shows that task.
+- Minor 5: tests added.
+- Minor 6: the "no watch" error is logged in full once, then at debug level.
+- Minor 7: the phone's Undo notification is local-only.
+- Left as known issues: Minor 4 (same-time tasks: re-alerts of the task not shown don't vibrate the watch), Minor 8 (tile Done can wait up to 20 s when the phone is unreachable) and Minor 9 (lint warnings: newer library versions and WearRecents).
+
+## Stage D: Phase 5 (onboarding and settings), plan
+
+- *First run.* A one-time flow; a "done" flag in SharedPreferences, so no DB migration. Steps, each skippable unless noted:
+  1. What Stickler does.
+  2. Notifications: 13+ runtime request; on 12 the step is shown only if the user has turned notifications off.
+  3. Exact alarms: `canScheduleExactAlarms()`, opening `ACTION_REQUEST_SCHEDULE_EXACT_ALARM`.
+  4. "Display over other apps": strongly encouraged; can't be skipped only when `requireOverlayPermission` is on.
+  5. Full-screen takeover: optional, off by default; turning it on sets the setting and, on 14+, opens `ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT` when not granted.
+  6. Battery: shown on Samsung/Xiaomi-type makers when the app isn't exempt; opens the battery-optimisation list (`ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`), with no `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` permission, so there's no Play policy question.
+  7. "Try it": schedules the 1-minute test task, which is the path to a working reminder in under 2 minutes.
+- *Testable core.* `OnboardingSteps` (which steps to show, for SDK level, permission state, manufacturer and flags) in `:core` with unit tests.
+- *Full-screen takeover.* `USE_FULL_SCREEN_INTENT` in the manifest (Play declaration in Stage E). A `TakeoverActivity` shows over the lock screen (`setShowWhenLocked` and `setTurnScreenOn`), with Done, Missed and Snooze through the engine. The engine passes `fullScreen = settings.fullScreenEnabled` to the notifier on alerts only (never on silent re-posts). The notifier adds `setFullScreenIntent` only when `canUseFullScreenIntent()` is true (34+); on 12–13 the permission is granted at install. Unit tests cover the engine side.
+- *Settings screen.* Re-alert interval, escalate after, snooze minutes, snoozes per task, full-screen on/off. Values are clamped by `Settings.sanitized()`, and the screen also has the permission rows. The top bar gets a Settings entry. The debug screen stays debug-only.

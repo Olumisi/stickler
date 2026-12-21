@@ -6,21 +6,19 @@ import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.DataMap
 import com.google.android.gms.wearable.PutDataMapRequest
 import com.google.android.gms.wearable.Wearable
+import com.isedalabs.stickler.core.data.ReminderEventLog
 import com.isedalabs.stickler.core.data.Task
 import com.isedalabs.stickler.core.data.TaskRepository
 import com.isedalabs.stickler.core.data.TaskStatus
 import com.isedalabs.stickler.core.reminder.PanePolicy
 import com.isedalabs.stickler.core.reminder.ReminderWatch
 import com.isedalabs.stickler.core.sync.WatchSync
-import com.isedalabs.stickler.core.sync.WatchTaskState
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import java.time.Clock
-import java.time.Instant
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -38,66 +36,48 @@ import javax.inject.Singleton
 class DataLayerReminderWatch @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val tasks: TaskRepository,
-    private val clock: Clock,
+    private val events: ReminderEventLog,
 ) : ReminderWatch {
 
-    private sealed interface Request {
-        data class Alert(val taskId: Long, val escalated: Boolean, val at: Instant) : Request
-        data object Refresh : Request
-    }
-
-    private val requests = Channel<Request>(Channel.UNLIMITED)
+    /** Conflated: a burst of engine calls collapses into one publish of the latest state. */
+    private val requests = Channel<Unit>(Channel.CONFLATED)
     private val dataClient by lazy { Wearable.getDataClient(context) }
-
-    /** The alert the watch last saw; a quiet refresh keeps it so the watch doesn't vibrate again. */
-    private var lastAlert: Pair<Long, Instant>? = null
-    private var lastEscalated = false
+    private var loggedUnavailable = false
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             for (request in requests) {
                 try {
-                    publish(request)
+                    publish()
                 } catch (e: Exception) {
-                    // No Play services, no watch app, a timeout: the phone's own surfaces carry on.
-                    Log.w(TAG, "Couldn't sync with the watch", e)
+                    // No Play services, no Wear OS app, a timeout: the phone's own surfaces carry on.
+                    // Log the cause once, then quietly (it repeats on every change without a watch).
+                    if (!loggedUnavailable) Log.w(TAG, "Couldn't sync with the watch", e) else Log.d(TAG, "Watch sync: ${e.message}")
+                    loggedUnavailable = true
                 }
             }
         }
     }
 
+    // Both read everything from the database; whether the watch vibrates depends only on the alert
+    // time in the event log (WatchSync.stateFor), so it's the same after the app is killed.
     override fun alert(task: Task, escalated: Boolean) {
-        requests.trySend(Request.Alert(task.id, escalated, clock.instant()))
+        requests.trySend(Unit)
     }
 
     override fun refresh() {
-        requests.trySend(Request.Refresh)
+        requests.trySend(Unit)
     }
 
     /** Runs on [Dispatchers.IO]; `Tasks.await` blocks that thread only. */
-    private suspend fun publish(request: Request) {
-        if (request is Request.Alert) {
-            lastAlert = request.taskId to request.at
-            lastEscalated = request.escalated
-        }
+    private suspend fun publish() {
         val due = tasks.getActive().filter { it.status == TaskStatus.Due }
         val current = PanePolicy.currentTask(due)
         if (current == null) {
-            lastAlert = null
             Tasks.await(dataClient.deleteDataItems(WatchSync.currentUri()), TIMEOUT_S, TimeUnit.SECONDS)
             return
         }
-        // The alert time only counts for the task it belongs to; a switch to another task without an
-        // alert (e.g. the newer one was resolved) shows it quietly with its own due time.
-        val (alertTask, alertAt) = lastAlert ?: (current.id to current.scheduledAt)
-        val state = WatchTaskState(
-            taskId = current.id,
-            title = current.title,
-            scheduledAt = current.scheduledAt,
-            moreDue = due.size - 1,
-            alertAt = if (alertTask == current.id) alertAt else current.scheduledAt,
-            escalated = alertTask == current.id && lastEscalated,
-        )
+        val state = WatchSync.stateFor(current, due.size, events.forTask(current.id))
         val put = PutDataMapRequest.create(WatchSync.PATH_CURRENT)
         put.dataMap.putAll(WatchSync.encode(state).toDataMap())
         // Urgent: deliver now rather than in the next batch, so the watch vibrates on time.

@@ -5,6 +5,8 @@
 
     <!-- The watch's own reminder notification (runtime permission on Wear OS 4+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Brings the reminder back after a watch reboot. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".SticklerWearApp"
@@ -47,6 +49,15 @@
         <receiver
             android:name=".reminder.WatchActionReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".reminder.WatchBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
 
         <service
             android:name=".surfaces.CurrentTaskTileService"
